@@ -1,57 +1,78 @@
-// 圈点（UI 批注）核心层：运行在页面环境，不依赖任何框架，也不依赖扩展接口。
-// 截图、落盘这类能力由「承载方」（目前是浏览器扩展的 bridge.js）通过 postMessage 提供；
-// 没有承载方时照样能选元素、写批注、复制反馈单，只是没有截图。
+// Redline 核心批注层：运行在页面环境，不依赖任何框架。
+// 一轮批注的数据在扩展后台（跨标签页共享），这里只负责选元素、写批注、画标记和浮窗；
+// 读写都经隔离环境里的 bridge.js 转发，后台数据一变，bridge 会把最新状态推过来。
 //
 // 交互：按住 ⌥ 悬停高亮，⌥+点击写批注；⌥↑ / ⌥↓ 在父子层级间调整；
-// 每处一句话，可连续标多处（可跨路由），最后「复制反馈单」得到一份 Markdown。
+// 每处一句话，可连续标多处（可跨标签页、跨路由），最后「复制给 AI」得到一份 Markdown。
 (() => {
-  if (window.__uiFeedback) return;
-  const STORE_KEY = 'uifb:items:v1';
-  const HINT_KEY = 'uifb:hinted';
-  const LOGO = '<svg width="16" height="16" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128"> <defs><linearGradient id="uifb-bg" x1="0" y1="0" x2="1" y2="1"> <stop offset="0" stop-color="#f05a3c"/><stop offset="1" stop-color="#cf2f1b"/></linearGradient></defs> <rect x="4" y="4" width="120" height="120" rx="28" fill="url(#uifb-bg)"/> <path d="M77.21 39.28 A33 33 0 1 0 91.01 57.98" fill="none" stroke="#fff" stroke-width="17" stroke-linecap="round"/> <circle cx="106.53" cy="42.33" r="11.5" fill="#fff"/> </svg>';
+  if (window.__redline) return;
+  const HINT_KEY = 'redline:hinted';
+  const LOGO = '<svg width="16" height="16" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128"> <defs><linearGradient id="redline-bg" x1="0" y1="0" x2="1" y2="1"> <stop offset="0" stop-color="#f05a3c"/><stop offset="1" stop-color="#cf2f1b"/></linearGradient></defs> <rect x="4" y="4" width="120" height="120" rx="28" fill="url(#redline-bg)"/> <path d="M77.21 39.28 A33 33 0 1 0 91.01 57.98" fill="none" stroke="#fff" stroke-width="17" stroke-linecap="round"/> <circle cx="106.53" cy="42.33" r="11.5" fill="#fff"/> </svg>';
+  const SIDE_ICON = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M15 3v18"/></svg>';
 
   // ───────────────────────── 承载方通信 ─────────────────────────
   let bridgeReady = false;
   let reqSeq = 0;
   const pending = new Map();
+  let readyWaiters = [];
   window.addEventListener('message', (e) => {
     if (e.source !== window || !e.data || typeof e.data !== 'object') return;
     const d = e.data;
-    if (d.__uifb === 'res' && pending.has(d.id)) {
+    if (d.__redline === 'res' && pending.has(d.id)) {
       const { resolve, reject } = pending.get(d.id);
       pending.delete(d.id);
       d.ok ? resolve(d.result) : reject(new Error(d.error));
-    } else if (d.__uifb === 'cmd') {
-      if (d.cmd === 'bridge-ready') bridgeReady = true;
+    } else if (d.__redline === 'cmd') {
+      if (d.cmd === 'bridge-ready' && !bridgeReady) {
+        bridgeReady = true;
+        readyWaiters.forEach((f) => f()); readyWaiters = [];
+        window.postMessage({ __redline: 'evt', kind: 'core-ready' }, '*');
+      }
+      if (d.cmd === 'state') applyState(d);
       if (d.cmd === 'toggle-panel') togglePanel();
+      if (d.cmd === 'focus') focusItem(d.id).then((r) => window.postMessage({ __redline: 'evt', reqId: d.reqId, ...r }, '*'));
     }
   });
-  window.postMessage({ __uifb: 'cmd', cmd: 'bridge-ping' }, '*');
-  const call = (type, payload = {}, timeout = 20000) => new Promise((resolve, reject) => {
-    if (!bridgeReady) return reject(new Error('当前页面没有截图能力'));
-    const id = ++reqSeq;
-    pending.set(id, { resolve, reject });
-    window.postMessage({ __uifb: 'req', id, type, ...payload }, '*');
-    setTimeout(() => {
-      if (pending.has(id)) { pending.delete(id); reject(new Error('超时：' + type)); }
-    }, timeout);
-  });
+  window.postMessage({ __redline: 'cmd', cmd: 'bridge-ping' }, '*');
+  const whenReady = () => (bridgeReady ? Promise.resolve() : new Promise((r) => readyWaiters.push(r)));
+  const call = async (type, payload = {}, timeout = 30000) => {
+    await whenReady();
+    return new Promise((resolve, reject) => {
+      const id = ++reqSeq;
+      pending.set(id, { resolve, reject });
+      window.postMessage({ __redline: 'req', id, type, payload }, '*');
+      setTimeout(() => {
+        if (pending.has(id)) { pending.delete(id); reject(new Error('操作超时，请重试')); }
+      }, timeout);
+    });
+  };
 
   // ───────────────────────── 状态 ─────────────────────────
-  let items = load();
+  // round 由后台推送，这里不自己改；本地只记界面状态。
+  let round = null;
+  let items = [];
+  let host = null;      // 本地助手状态
+  let sideOpen = false; // 本窗口开着侧边栏时，浮窗让位，只留页面上的标记
+  let settings = window.__redlineSheet.withDefaults(null);
   const elOf = new Map(); // item.id → Element（刷新或重渲染后按选择器找回）
   let hoverBase = null, hoverDepth = 0, hoverEl = null;
   let pop = null; // { mode: 'new'|'edit', el, item?, trail: Element[] }
   let panelOpen = false;
   let confirmClear = false;
 
-  function load() {
-    try { return JSON.parse(sessionStorage.getItem(STORE_KEY)) || []; } catch { return []; }
-  }
-  function save() {
-    try { sessionStorage.setItem(STORE_KEY, JSON.stringify(items)); } catch {}
+  function applyState(s) {
+    round = s.round;
+    items = round.items || [];
+    host = s.host;
+    sideOpen = s.sideOpen;
+    settings = window.__redlineSheet.withDefaults(s.settings);
+    applyTheme();
+    for (const id of [...elOf.keys()]) if (!items.some((x) => x.id === id)) elOf.delete(id);
+    if (pop?.mode === 'edit' && !items.some((x) => x.id === pop.item.id)) closePop();
+    render();
   }
   const pagePath = () => location.pathname + location.search + location.hash;
+  const here = (it) => it.page.url === location.href;
 
   // ───────────────────────── 元素描述 ─────────────────────────
   const NOISY_CLASS = /^(css-|sc-|emotion-|jsx-)|^[a-z]+-[a-z0-9]{5,}$|[_-][a-zA-Z0-9]{6,}$/;
@@ -155,7 +176,7 @@
     for (let e = el; e && e !== document.documentElement; e = e.parentElement) {
       for (const a of LOC_ATTRS) {
         const v = e.getAttribute?.(a);
-        if (v) return { kind: '标记属性', file: v, exact: e === el };
+        if (v) return { kind: '定位标记', file: v, exact: e === el };
       }
     }
     const fiber = reactFiber(el);
@@ -170,7 +191,7 @@
           for (const fr of userFrames(stack)) {
             const pos = await mapPosition(fr.url, fr.line, fr.column).catch(() => null);
             if (pos && !/node_modules/.test(pos.file)) return { kind: 'React', ...pos };
-            if (!pos) return { kind: 'React（未还原）', file: projectPath(new URL(fr.url).pathname), line: fr.line, column: fr.column };
+            if (!pos) return { kind: 'React，未还原到源文件', file: projectPath(new URL(fr.url).pathname), line: fr.line, column: fr.column };
           }
         }
       }
@@ -190,8 +211,10 @@
 
   // 静态 HTML 稿：页面本身就是源文件；能在源码里唯一找到这个元素的开始标签时，补上行号。
   async function staticSource(el) {
-    const file = location.protocol === 'file:' ? decodeURIComponent(location.pathname) : location.pathname.replace(/^\//, '') || 'index.html';
-    const out = { kind: '静态页面', file };
+    // 以 / 结尾的地址，服务器实际返回的是目录下的 index.html
+    let file = location.protocol === 'file:' ? decodeURIComponent(location.pathname) : decodeURIComponent(location.pathname).replace(/^\//, '');
+    if (!file || file.endsWith('/')) file += 'index.html';
+    const out = { kind: '页面 HTML', file };
     try {
       const html = await (await fetch(location.href, { cache: 'no-store' })).text();
       const open = el.outerHTML.slice(0, el.outerHTML.indexOf('>') + 1);
@@ -280,16 +303,16 @@
     if (p.startsWith(devBase)) p = p.slice(devBase.length); else p = p.replace(/^\//, '');
     return p.startsWith('@fs/') ? p.slice(3) : p;
   }
-  const fmtSource = (s) => s ? `${s.file}${s.line ? ':' + s.line : ''}${s.line && s.column ? ':' + s.column : ''}` : '';
+  const { fmtSource } = window.__redlineSheet;
 
   // ───────────────────────── 界面 ─────────────────────────
-  const host = document.createElement('ui-feedback-root');
-  host.setAttribute('data-uifb', '');
-  host.style.cssText = 'all:initial;position:fixed;inset:0;pointer-events:none;z-index:2147483647;';
-  const root = host.attachShadow({ mode: 'open' });
+  const hostEl = document.createElement('redline-root');
+  hostEl.setAttribute('data-redline', '');
+  hostEl.style.cssText = 'all:initial;position:fixed;inset:0;pointer-events:none;z-index:2147483647;';
+  const root = hostEl.attachShadow({ mode: 'open' });
   root.innerHTML = `<style>
     :host { all: initial; }
-    /* 跟随系统浅色 / 深色。批注层是浏览器的「工具」，不跟页面主题走，以免在设计稿上读不清 */
+    /* 浅色 / 深色按设置（默认跟随系统）。批注层是浏览器的工具，不跟页面主题走，以免在设计稿上读不清 */
     .theme {
       --accent: #e8402a; --accent-soft: rgba(232,64,42,.10); --accent-ring: rgba(232,64,42,.20);
       --surface: rgba(24,24,26,.97); --fg: #f5f5f4; --fg-2: rgba(245,245,244,.64); --fg-3: rgba(245,245,244,.44);
@@ -298,36 +321,35 @@
       --shadow: 0 0 0 1px rgba(255,255,255,.08) inset, 0 12px 32px rgba(0,0,0,.36); --scrim: rgba(0,0,0,.4);
       --marker-ring: #fff;
     }
-    @media (prefers-color-scheme: light) {
-      .theme {
-        --surface: rgba(255,255,255,.98); --fg: #1c1b1a; --fg-2: rgba(28,27,26,.62); --fg-3: rgba(28,27,26,.45);
-        --line: rgba(28,27,26,.08); --field: #f6f5f3; --field-line: rgba(28,27,26,.14);
-        --btn: rgba(28,27,26,.06); --btn-hover: rgba(28,27,26,.11); --danger: #c8341f;
-        --shadow: 0 0 0 1px rgba(28,27,26,.08), 0 12px 32px rgba(28,27,26,.16); --scrim: rgba(28,27,26,.18);
-      }
+    .theme.light {
+      --surface: rgba(255,255,255,.98); --fg: #1c1b1a; --fg-2: rgba(28,27,26,.62); --fg-3: rgba(28,27,26,.45);
+      --line: rgba(28,27,26,.08); --field: #f6f5f3; --field-line: rgba(28,27,26,.14);
+      --btn: rgba(28,27,26,.06); --btn-hover: rgba(28,27,26,.11); --danger: #c8341f;
+      --shadow: 0 0 0 1px rgba(28,27,26,.08), 0 12px 32px rgba(28,27,26,.16); --scrim: rgba(28,27,26,.18);
     }
     * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Segoe UI", sans-serif; }
     .hl { position: fixed; display: none; border: 2px solid var(--accent); background: var(--accent-soft); border-radius: 2px; pointer-events: none; }
     .hl.sel { background: transparent; box-shadow: 0 0 0 4px var(--accent-ring); }
     .label { position: fixed; display: none; max-width: 520px; padding: 3px 8px; border-radius: 4px; background: var(--accent); color: #fff; font-size: 12px; line-height: 18px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
     .marker { position: fixed; width: 22px; height: 22px; margin: -11px 0 0 -11px; border-radius: 50%; background: var(--accent); color: #fff; font-size: 12px; font-weight: 600; line-height: 22px; text-align: center; box-shadow: 0 0 0 2px var(--marker-ring), 0 2px 6px rgba(0,0,0,.28); pointer-events: auto; cursor: pointer; }
-    .pop { position: fixed; width: 340px; padding: 12px; border-radius: 10px; background: var(--surface); color: var(--fg); box-shadow: var(--shadow); pointer-events: auto; font-size: 13px; }
+    .pop { position: fixed; width: 340px; padding: 12px; border-radius: 8px; background: var(--surface); color: var(--fg); box-shadow: var(--shadow); pointer-events: auto; font-size: 13px; }
     .pop .meta { color: var(--fg-2); font-size: 12px; line-height: 18px; word-break: break-all; }
     .pop .meta b { color: var(--fg); font-weight: 600; }
     .pop .src { margin-top: 2px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11.5px; color: var(--fg-3); word-break: break-all; }
-    .pop textarea { width: 100%; height: 76px; margin: 10px 0 8px; padding: 8px 10px; border: 1px solid var(--field-line); border-radius: 6px; background: var(--field); color: var(--fg); font-size: 13px; line-height: 20px; resize: vertical; outline: none; }
+    .pop textarea { width: 100%; height: 76px; overscroll-behavior: none; margin: 10px 0 8px; padding: 8px 10px; border: 1px solid var(--field-line); border-radius: 6px; background: var(--field); color: var(--fg); font-size: 13px; line-height: 20px; resize: vertical; outline: none; }
     .pop textarea::placeholder { color: var(--fg-3); }
     .pop textarea:focus { border-color: var(--accent); }
     .row { display: flex; gap: 6px; align-items: center; }
     .grow { flex: 1; }
-    button { height: 28px; padding: 0 10px; border: 0; border-radius: 6px; background: var(--btn); color: var(--fg); font-size: 12.5px; cursor: pointer; white-space: nowrap; }
+    button { height: 28px; padding: 0 14px; border: 0; border-radius: 999px; background: var(--btn); color: var(--fg); font-size: 12.5px; cursor: pointer; white-space: nowrap; }
     button:hover { background: var(--btn-hover); }
     button.primary { background: var(--accent); color: #fff; }
     button.primary:hover { background: var(--accent); filter: brightness(1.08); }
     button.danger { color: var(--danger); }
     button:disabled { opacity: .4; cursor: default; }
     .tip { color: var(--fg-3); font-size: 11.5px; }
-    .panel { position: fixed; right: 16px; bottom: 16px; width: 340px; border-radius: 12px; background: var(--surface); color: var(--fg); box-shadow: var(--shadow); pointer-events: auto; font-size: 13px; display: none; }
+    .panel.left { left: 16px; right: auto; }
+    .panel { position: fixed; right: 16px; bottom: 16px; width: 340px; border-radius: 8px; background: var(--surface); color: var(--fg); box-shadow: var(--shadow); pointer-events: auto; font-size: 13px; display: none; }
     .panel.show { display: block; }
     .panel .head { display: flex; align-items: center; gap: 8px; padding: 8px 8px 8px 12px; }
     .panel .title { flex: 1; display: flex; align-items: center; gap: 6px; font-weight: 600; cursor: pointer; user-select: none; }
@@ -335,7 +357,7 @@
     .panel .title span { color: var(--fg-2); font-weight: 400; }
     .panel .body { display: none; border-top: 1px solid var(--line); }
     .panel.open .body { display: block; }
-    .list { max-height: 320px; overflow: auto; padding: 6px; }
+    .list { max-height: 320px; overflow: auto; overscroll-behavior: none; padding: 6px; }
     .item { display: flex; gap: 8px; padding: 8px 6px; border-radius: 6px; cursor: pointer; }
     .item:hover { background: var(--btn); }
     .item .no { flex: none; width: 20px; height: 20px; border-radius: 50%; background: var(--accent); color: #fff; font-size: 11px; font-weight: 600; line-height: 20px; text-align: center; }
@@ -346,11 +368,22 @@
     .empty { padding: 14px 12px; color: var(--fg-2); line-height: 20px; }
     .foot { display: flex; gap: 6px; padding: 8px; border-top: 1px solid var(--line); }
     kbd { display: inline-block; min-width: 18px; padding: 0 4px; border-radius: 4px; background: var(--btn-hover); color: var(--fg); font-family: inherit; font-size: 11px; line-height: 16px; text-align: center; }
+    .modebar { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); display: flex; align-items: center; gap: 8px; padding: 6px 6px 6px 14px; border-radius: 999px; background: var(--surface); color: var(--fg); box-shadow: var(--shadow); pointer-events: auto; font-size: 12.5px; white-space: nowrap; }
+    .modebar[hidden] { display: none; }
+    .modebar .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 3px var(--accent-ring); }
+    .modebar .tip { color: var(--fg-2); }
+    .modebar kbd { margin: 0 1px; }
+    .modebar .exit { height: 24px; padding: 0 12px; }
+    .flash { position: fixed; display: none; border: 2px solid var(--accent); border-radius: 3px; pointer-events: none; animation: flash .5s ease-in-out 3; }
+    @keyframes flash { 0%, 100% { box-shadow: 0 0 0 0 var(--accent-ring); opacity: 1; } 50% { box-shadow: 0 0 0 8px var(--accent-ring); opacity: .55; } }
+    .icon { width: 28px; padding: 0; flex: none; display: inline-flex; align-items: center; justify-content: center; color: var(--fg-2); }
+    .hostTip { padding: 8px 12px; border-top: 1px solid var(--line); color: var(--fg-2); font-size: 11.5px; line-height: 17px; }
+    .hostTip a { color: var(--accent); cursor: pointer; text-decoration: none; margin-left: 4px; }
     .toast { position: fixed; left: 50%; top: 16px; transform: translateX(-50%); max-width: 80vw; padding: 9px 14px; border-radius: 8px; background: var(--surface); color: var(--fg); font-size: 13px; line-height: 19px; box-shadow: var(--shadow); display: none; word-break: break-all; white-space: pre-line; }
     .modal { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; background: var(--scrim); pointer-events: auto; }
     .modal.show { display: flex; }
-    .modal .box { width: min(720px, 90vw); padding: 14px; border-radius: 12px; background: var(--surface); color: var(--fg); box-shadow: var(--shadow); }
-    .modal textarea { width: 100%; height: 50vh; margin: 10px 0; padding: 10px; border-radius: 6px; border: 1px solid var(--field-line); background: var(--field); color: var(--fg); font: 12px/18px ui-monospace, Menlo, monospace; }
+    .modal .box { width: min(720px, 90vw); padding: 14px; border-radius: 8px; background: var(--surface); color: var(--fg); box-shadow: var(--shadow); }
+    .modal textarea { width: 100%; height: 50vh; overscroll-behavior: none; margin: 10px 0; padding: 10px; border-radius: 6px; border: 1px solid var(--field-line); background: var(--field); color: var(--fg); font: 12px/18px ui-monospace, Menlo, monospace; }
   </style>
   <div class="theme">
   <div class="hl"></div><div class="label"></div>
@@ -369,24 +402,27 @@
     <div class="tip" style="margin-top:8px">Enter 保存 · Shift+Enter 换行 · Esc 取消</div>
   </div>
   <div class="panel">
-    <div class="head"><div class="title">${LOGO}圈点<span></span></div><button class="copy primary">复制反馈单</button></div>
-    <div class="body"><div class="list"></div>
-      <div class="foot"><span class="tip grow">按住 <kbd>⌥</kbd> 选元素，<kbd>⌥</kbd>+点击批注</span><button class="clear danger">清空</button></div>
+    <div class="head"><div class="title">${LOGO}Redline<span></span></div><button class="side icon" title="在侧边栏中打开：可看缩略图、调整顺序、查看以往各轮">${SIDE_ICON}</button><button class="copy primary">复制给 AI</button></div>
+    <div class="body"><div class="list"></div><div class="hostTip" hidden></div>
+      <div class="foot"><span class="tip grow">按住 <kbd>⌥</kbd> 选择元素，<kbd>⌥</kbd>+点击写修改意见</span><button class="clear danger">清空</button></div>
     </div>
   </div>
-  <div class="modal"><div class="box"><div class="row"><b class="grow">没能自动复制，请手动复制下面的反馈单</b><button class="mcopy primary">复制</button><button class="mclose">关闭</button></div><textarea readonly></textarea></div></div>
+  <div class="modal"><div class="box"><div class="row"><b class="grow">没能自动复制，请手动复制下面的内容</b><button class="mcopy primary">复制</button><button class="mclose">关闭</button></div><textarea readonly></textarea></div></div>
+  <div class="flash"></div>
+  <div class="modebar" hidden><span class="dot"></span><b>批注模式</b><span class="tip">点击元素写修改意见 · <kbd>↑</kbd><kbd>↓</kbd> 切换层级 · 双击 <kbd>⌥</kbd> 或 <kbd>Esc</kbd> 退出</span><button class="exit">退出</button></div>
   <div class="toast"></div>
   </div>`;
   const $ = (s) => root.querySelector(s);
+  const modeBar = $('.modebar');
   const hl = $('.hl'), label = $('.label'), markersEl = $('.markers'), popEl = $('.pop'), panel = $('.panel'), toastEl = $('.toast');
   const noteInput = popEl.querySelector('textarea');
 
-  function mount() { if (!host.isConnected) document.documentElement.appendChild(host); }
+  function mount() { if (!hostEl.isConnected) document.documentElement.appendChild(hostEl); }
   mount();
   setInterval(mount, 1000); // 有的框架会整体替换 body 之外的节点，掉了就挂回去
 
   // 批注层自己的按键不要冒泡给页面（页面可能有全局快捷键）。
-  for (const t of ['keydown', 'keyup', 'keypress']) host.addEventListener(t, (e) => e.stopPropagation());
+  for (const t of ['keydown', 'keyup', 'keypress']) hostEl.addEventListener(t, (e) => e.stopPropagation());
 
   let toastTimer;
   function toast(msg, ms = 2600) {
@@ -403,15 +439,16 @@
     hl.classList.toggle('sel', !!selected);
     if (selected) { label.style.display = 'none'; return; }
     const comp = componentChain(el, 1)[0];
-    label.textContent = `${comp ? comp + ' · ' : ''}${shortTag(el)} · ${Math.round(r.width)}×${Math.round(r.height)}${hoverDepth ? ` · 外 ${hoverDepth} 层` : ''}`;
+    label.textContent = `${comp ? comp + ' · ' : ''}${shortTag(el)} · ${Math.round(r.width)}×${Math.round(r.height)}${hoverDepth ? ` · 向外 ${hoverDepth} 层` : ''}`;
     label.style.display = 'block';
     const top = r.top >= 24 ? r.top - 24 : Math.min(r.bottom + 4, innerHeight - 24);
     Object.assign(label.style, { left: Math.max(0, Math.min(r.left, innerWidth - label.offsetWidth)) + 'px', top: top + 'px' });
   }
   const hideBox = () => { hl.style.display = label.style.display = 'none'; };
 
+
   // ───────────────────────── 选取 ─────────────────────────
-  const isOurs = (el) => el === host || host.contains(el);
+  const isOurs = (el) => el === hostEl || hostEl.contains(el);
   function baseAt(x, y) {
     return document.elementsFromPoint(x, y).find((el) => !isOurs(el)) || null;
   }
@@ -426,11 +463,13 @@
     drawBox(hoverEl, false);
   }
 
+  // 两种选取方式：按住 ⌥ 临时选取；或双击 ⌥ 进入批注模式，不用按键，直到再双击 ⌥ 或按 Esc 退出。
+  const picking = (e) => annotating || !!e?.altKey;
   let lastMouse = null;
   window.addEventListener('mousemove', (e) => {
     lastMouse = e;
     if (pop) return;
-    if (!e.altKey) { if (hoverEl) { setHover(null, 0); } return; }
+    if (!picking(e) || isOurs(e.target)) { if (hoverEl) setHover(null, 0); return; }
     const base = baseAt(e.clientX, e.clientY);
     if (base !== hoverBase) setHover(base, 0);
   }, true);
@@ -438,21 +477,31 @@
   window.addEventListener('keydown', (e) => {
     if (e.key === 'Alt' && !pop) {
       firstHint();
-      if (lastMouse) setHover(baseAt(lastMouse.clientX, lastMouse.clientY), 0);
+      if (lastMouse && !isOurs(lastMouse.target)) setHover(baseAt(lastMouse.clientX, lastMouse.clientY), 0);
     }
-    if (e.altKey && hoverEl && !pop && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
+    if (picking(e) && hoverEl && !pop && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
       e.preventDefault(); e.stopImmediatePropagation();
       const next = e.key === 'ArrowUp' ? hoverDepth + 1 : Math.max(0, hoverDepth - 1);
       if (e.key === 'ArrowUp' && lift(hoverBase, next) === hoverEl) return; // 已到最外层
       setHover(hoverBase, next);
     }
+    // Esc 先关批注框（焦点不在输入框里也算），没有批注框时再退出批注模式。
+    if (e.key === 'Escape' && pop) {
+      e.preventDefault(); e.stopImmediatePropagation();
+      closePop();
+    } else if (e.key === 'Escape' && annotating && !modal.classList.contains('show')) {
+      e.preventDefault(); e.stopImmediatePropagation();
+      setAnnotating(false);
+    }
   }, true);
-  window.addEventListener('keyup', (e) => { if (e.key === 'Alt' && !pop) setHover(null, 0); }, true);
-  window.addEventListener('blur', () => { if (!pop) setHover(null, 0); });
+  window.addEventListener('keyup', (e) => { if (e.key === 'Alt' && !pop && !annotating) setHover(null, 0); }, true);
+  window.addEventListener('blur', () => { if (!pop && !annotating) setHover(null, 0); });
 
-  // ⌥+点击 在页面上有默认行为（mac 上会下载链接），按下、抬起、点击都要拦住。
+  // 选取时点击页面不能触发页面自己的行为（跳转、提交、⌥+点击下载链接），按下、抬起、点击都要拦住。
   const swallow = (e) => {
-    if (!e.altKey || !hoverEl || pop || isOurs(e.target)) return;
+    if (!picking(e) || pop || isOurs(e.target)) return;
+    if (!hoverEl && annotating) setHover(baseAt(e.clientX, e.clientY), 0);
+    if (!hoverEl) return;
     e.preventDefault(); e.stopImmediatePropagation();
     if (e.type === 'click') openPop({ mode: 'new', el: hoverEl });
   };
@@ -465,7 +514,26 @@
       if (sessionStorage.getItem(HINT_KEY)) return;
       sessionStorage.setItem(HINT_KEY, '1');
     } catch {}
-    toast('圈点：按住 ⌥ 移动鼠标选元素，⌥+点击写批注；⌥↑ / ⌥↓ 换层级', 4200);
+    toast('Redline：按住 ⌥ 移动鼠标选择元素，⌥+点击写修改意见；⌥↑ ⌥↓ 切换层级。双击 ⌥ 进入批注模式，不用一直按着', 5200);
+  }
+
+  // ───────────────────────── 批注模式 ─────────────────────────
+  // 每个标签页各自记住，刷新页面后仍在批注模式里。
+  const MODE_KEY = 'redline:annotating';
+  let annotating = false;
+  const cursorStyle = document.createElement('style');
+  cursorStyle.textContent = 'html.redline-annotating, html.redline-annotating * { cursor: crosshair !important; }';
+  function setAnnotating(on) {
+    annotating = on;
+    try { on ? sessionStorage.setItem(MODE_KEY, '1') : sessionStorage.removeItem(MODE_KEY); } catch {}
+    document.documentElement.classList.toggle('redline-annotating', on);
+    if (on && !cursorStyle.isConnected) (document.head || document.documentElement).append(cursorStyle);
+    modeBar.hidden = !on;
+    if (on) {
+      if (lastMouse && !isOurs(lastMouse.target) && !pop) setHover(baseAt(lastMouse.clientX, lastMouse.clientY), 0);
+    } else if (!pop) {
+      setHover(null, 0);
+    }
   }
 
   // ───────────────────────── 批注弹层 ─────────────────────────
@@ -494,8 +562,8 @@
     if (pop.mode === 'edit') srcEl.textContent = fmtSource(pop.item.source) || '';
     else {
       const seq = ++popSeq;
-      srcEl.textContent = '正在定位源码…';
-      resolveSource(el).then((s) => { if (seq === popSeq) srcEl.textContent = fmtSource(s) || '未找到源码位置'; });
+      srcEl.textContent = '正在查找代码位置…';
+      resolveSource(el).then((s) => { if (seq === popSeq) srcEl.textContent = fmtSource(s) || '没找到对应的代码位置'; });
     }
     popEl.querySelector('.down').disabled = !pop.trail.length && !el.firstElementChild;
     // 放在元素下方，放不下就放上方；左右夹在视口内
@@ -540,8 +608,9 @@
     const note = noteInput.value.trim();
     if (!note) { noteInput.focus(); toast('先写一句这里要怎么改'); return; }
     if (pop.mode === 'edit') {
-      pop.item.note = note;
-      save(); closePop(); render();
+      const id = pop.item.id;
+      closePop();
+      call('patchItem', { id, patch: { note } }).catch((err) => toast('保存失败：' + err.message));
       return;
     }
     const el = pop.el;
@@ -560,37 +629,47 @@
       shot: null,
       createdAt: Date.now(),
     };
-    items.push(item);
     elOf.set(item.id, el);
-    save(); render();
-    const [source, shot] = await Promise.all([
-      resolveSource(el).catch(() => null),
-      takeShot(item.id, el).catch((err) => ({ error: err.message })),
-    ]);
-    item.source = source;
-    item.shot = shot;
-    save(); render();
+    try {
+      await call('addItem', { item });
+    } catch (err) {
+      elOf.delete(item.id);
+      toast('这一处没能保存：' + err.message, 4000);
+      return;
+    }
+    // 没装本地助手时截图进不了修改意见；浮窗收起时看不到里面的提示，所以每个标签页提醒一次。
+    if (host && !host.ok) {
+      try {
+        if (!sessionStorage.getItem('redline:host-warned')) {
+          sessionStorage.setItem('redline:host-warned', '1');
+          toast('已记下这一处。截图需要安装 Redline 本地助手才能附上，安装方法见设置页', 5000);
+        }
+      } catch {}
+    }
+    // 截图要在元素还在原位时拍，所以和源码定位同时进行；截图结果由后台直接写进这一处。
+    await Promise.all([
+      resolveSource(el).catch(() => null).then((source) => call('patchItem', { id: item.id, patch: { source: source || { kind: '没找到', file: '' } } })),
+      takeShot(item.id, el).catch((err) => call('patchItem', { id: item.id, patch: { shot: { error: err.message } } })),
+    ]).catch(() => {});
   }
 
-  // 项目可以在页面上挂一个函数补充上下文（如当前角色、租户），反馈单原样带上。
+  // 项目可以在页面上挂一个函数补充上下文（如当前角色、租户），修改意见原样带上。
   function pageContext() {
     try {
-      const fn = window.__UI_FEEDBACK_CONTEXT__;
+      const fn = window.__REDLINE_CONTEXT__;
       const v = typeof fn === 'function' ? fn() : fn;
       return v && typeof v === 'object' ? JSON.parse(JSON.stringify(v)) : null;
     } catch { return null; }
   }
 
   async function takeShot(id, el) {
-    if (!bridgeReady) return { error: '当前页面没有截图能力' };
-    host.style.visibility = 'hidden'; // 截图里不要出现批注层自己
+    hostEl.style.visibility = 'hidden'; // 截图里不要出现批注层自己
     await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
     try {
       const r = el.getBoundingClientRect();
-      const res = await call('shot', { key: id, rect: { x: r.left, y: r.top, width: r.width, height: r.height } });
-      return { key: id, ...res };
+      return await call('shot', { id, rect: { x: r.left, y: r.top, width: r.width, height: r.height } });
     } finally {
-      host.style.visibility = '';
+      hostEl.style.visibility = '';
     }
   }
 
@@ -598,7 +677,7 @@
   function elementFor(item) {
     const known = elOf.get(item.id);
     if (known?.isConnected) return known;
-    if (item.page.path !== pagePath()) return null;
+    if (!here(item)) return null;
     let found = null;
     try {
       const all = [...document.querySelectorAll(item.target.selector)];
@@ -623,32 +702,55 @@
     });
     placeMarkers();
     const count = items.length;
-    panel.classList.toggle('show', count > 0 || panelOpen);
+    panel.classList.toggle('show', !sideOpen && (count > 0 || panelOpen));
     panel.classList.toggle('open', panelOpen);
     panel.querySelector('.title span').textContent = count ? `${count} 处` : '';
     panel.querySelector('.copy').disabled = !count;
+    panel.classList.toggle('left', settings.floatCorner === 'left');
+    const clearBtn = panel.querySelector('.clear');
+    if (!confirmClear) clearBtn.textContent = archived() ? '开始新一轮' : '清空';
+    clearBtn.hidden = !count;
+    const tip = panel.querySelector('.hostTip');
+    tip.hidden = !host || host.ok;
+    if (host && !host.ok) {
+      tip.textContent = host.reason === 'missing'
+        ? '截图暂时附不上：需要先安装 Redline 本地助手。'
+        : '本地助手出了问题，截图暂时附不上：' + (host.message || '');
+      const a = document.createElement('a');
+      a.textContent = '查看安装方法';
+      a.onclick = () => call('openSettings', { section: 'helper' }).catch(() => toast('没能打开侧边栏，点浏览器工具栏里的 Redline 图标试试', 4000));
+      tip.append(a);
+    }
     const list = panel.querySelector('.list');
     list.textContent = '';
     if (!count) {
-      list.innerHTML = '<div class="empty">按住 <kbd>⌥</kbd> 移动鼠标选中元素，<kbd>⌥</kbd>+点击写一句批注。<br>选中后 <kbd>⌥↑</kbd> <kbd>⌥↓</kbd> 换到外层或内层。可以连续标多处、跨页面标，最后复制反馈单发给 AI。</div>';
+      list.innerHTML = '<div class="empty">按住 <kbd>⌥</kbd> 移动鼠标选择元素，<kbd>⌥</kbd>+点击写一句修改意见；<kbd>⌥↑</kbd> <kbd>⌥↓</kbd> 切换到外层或内层。<br>可以跨页面、跨标签页连续标多处，最后点「复制给 AI」。</div>';
     }
     items.forEach((it, i) => {
       const row = document.createElement('div');
       row.className = 'item';
-      const here = it.page.path === pagePath();
-      row.innerHTML = `<div class="no${here ? '' : ' away'}"></div><div class="txt"><div class="note"></div><div class="where"></div></div>`;
+      const atHere = here(it);
+      row.innerHTML = `<div class="no${atHere ? '' : ' away'}"></div><div class="txt"><div class="note"></div><div class="where"></div></div>`;
       row.querySelector('.no').textContent = i + 1;
       row.querySelector('.note').textContent = it.note;
-      row.querySelector('.where').textContent = (here ? '' : `[${it.page.title || it.page.path}] `) + (fmtSource(it.source) || it.target.tag);
-      row.onclick = () => {
+      row.querySelector('.where').textContent = (atHere ? '' : `[${it.page.title || it.page.path}] `) + (fmtSource(it.source) || it.target.tag);
+      row.onclick = async () => {
+        if (!atHere) {
+          const r = await call('focusItem', { id: it.id }).catch((err) => ({ found: false, reason: err.message }));
+          if (!r.found) toast(r.reason || '没找到这一处', 3200);
+          return;
+        }
         const el = elementFor(it);
-        if (!el) { toast(here ? '页面上找不到这个元素了（可能已重新渲染或删除）' : '这一处在另一个页面：' + it.page.url, 3200); return; }
+        if (!el) { toast('页面上没找到这个元素，可能已被改动，或者还没显示出来', 3200); return; }
         el.scrollIntoView({ block: 'center', behavior: 'smooth' });
         setTimeout(() => openPop({ mode: 'edit', el, item: it }), 350);
       };
       list.append(row);
     });
   }
+  // 这一轮已经复制过、之后也没再改，可以直接开始新一轮（修改意见已存档，不用确认）。
+  const archived = () => !!round?.exportedAt && round.updatedAt <= round.exportedAt;
+
   function placeMarkers() {
     for (const m of markersEl.children) {
       const it = items.find((x) => x.id === m.dataset.id);
@@ -664,6 +766,10 @@
       const r = pop.el.getBoundingClientRect();
       Object.assign(hl.style, { left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px' });
     }
+    if (flashEl) {
+      const r = flashEl.getBoundingClientRect();
+      Object.assign(flash.style, { left: r.left - 3 + 'px', top: r.top - 3 + 'px', width: r.width + 6 + 'px', height: r.height + 6 + 'px' });
+    }
   }
   let rafPending = false;
   const schedule = () => {
@@ -676,101 +782,92 @@
   setInterval(schedule, 500); // 布局变化（展开、异步加载）不触发滚动事件
 
   // 单页应用切路由：标记只画当前页面的，列表里其他页面的置灰。
-  let lastPath = pagePath();
-  setInterval(() => { if (pagePath() !== lastPath) { lastPath = pagePath(); closePop(); render(); } }, 400);
+  let lastHref = location.href;
+  setInterval(() => { if (location.href !== lastHref) { lastHref = location.href; closePop(); render(); } }, 400);
+
+  // 从侧边栏或其他标签页跳过来：滚到元素并闪几下。页面可能还在渲染，找不到时等一会儿再找。
+  const flash = $('.flash');
+  let flashEl = null, flashTimer;
+  async function focusItem(id) {
+    const it = items.find((x) => x.id === id);
+    if (!it) return { found: false, reason: '这一处已删除' };
+    let el = null;
+    for (let i = 0; i < 15 && !(el = elementFor(it)); i++) await new Promise((r) => setTimeout(r, 200));
+    if (!el) {
+      toast('页面上没找到第 ' + (items.indexOf(it) + 1) + ' 处的元素，可能已被改动，或者要先操作到那个状态', 4000);
+      return { found: false, reason: '页面上没找到这个元素' };
+    }
+    el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    await new Promise((r) => setTimeout(r, 400));
+    flashEl = el;
+    flash.style.display = 'block';
+    flash.style.animation = 'none'; void flash.offsetWidth; flash.style.animation = '';
+    placeMarkers();
+    clearTimeout(flashTimer);
+    flashTimer = setTimeout(() => { flashEl = null; flash.style.display = 'none'; }, 1600);
+    return { found: true };
+  }
 
   function togglePanel() { panelOpen = !panelOpen; render(); }
-  panel.querySelector('.title').onclick = () => { panelOpen = !panelOpen; render(); };
+
+  // 外观：跟随系统时监听系统切换。
+  const darkQuery = matchMedia('(prefers-color-scheme: dark)');
+  function applyTheme() {
+    const t = settings.theme === 'auto' ? (darkQuery.matches ? 'dark' : 'light') : settings.theme;
+    $('.theme').classList.toggle('light', t === 'light');
+  }
+  darkQuery.addEventListener('change', applyTheme);
+
+  // 双击 ⌥（两次单独的轻按，中间没按别的键、没点鼠标）：进入或退出批注模式。
+  let altDownAt = 0, altClean = false, lastTapAt = 0;
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'Alt') { if (!e.repeat) { altDownAt = Date.now(); altClean = true; } }
+    else altClean = false;
+  }, true);
+  window.addEventListener('mousedown', () => { altClean = false; }, true);
+  window.addEventListener('keyup', (e) => {
+    if (e.key !== 'Alt' || !altClean || Date.now() - altDownAt > 300) return;
+    const now = Date.now();
+    if (now - lastTapAt > 400) { lastTapAt = now; return; }
+    lastTapAt = 0;
+    if (!settings.doubleAlt || pop) return;
+    setAnnotating(!annotating);
+  }, true);
+  modeBar.querySelector('.exit').onclick = () => setAnnotating(false);
+  panel.querySelector('.title').onclick = togglePanel;
+  panel.querySelector('.side').onclick = () => {
+    call('openSide').catch(() => toast('没能打开侧边栏，点浏览器工具栏里的 Redline 图标试试', 4000));
+  };
 
   function removeItem(id) {
-    const it = items.find((x) => x.id === id);
-    items = items.filter((x) => x.id !== id);
-    elOf.delete(id);
-    if (it?.shot?.key) call('dropShots', { keys: [it.shot.key] }).catch(() => {});
-    save(); render();
+    call('removeItem', { id }).catch((err) => toast('删除失败：' + err.message));
   }
   panel.querySelector('.clear').onclick = (e) => {
-    if (!confirmClear) {
+    if (!archived() && !confirmClear) {
       confirmClear = true;
       e.target.textContent = '再点一次清空';
-      setTimeout(() => { confirmClear = false; e.target.textContent = '清空'; }, 2500);
+      setTimeout(() => { confirmClear = false; render(); }, 2500);
       return;
     }
     confirmClear = false;
-    e.target.textContent = '清空';
-    const keys = items.map((x) => x.shot?.key).filter(Boolean);
-    if (keys.length) call('dropShots', { keys }).catch(() => {});
-    items = []; elOf.clear();
-    save(); render();
+    call('newRound').catch((err) => toast('操作失败：' + err.message));
   };
 
   // ───────────────────────── 导出 ─────────────────────────
-  const pad2 = (n) => String(n).padStart(2, '0');
-  function stamp(d = new Date()) {
-    return `${d.getFullYear()}${pad2(d.getMonth() + 1)}${pad2(d.getDate())}-${pad2(d.getHours())}${pad2(d.getMinutes())}${pad2(d.getSeconds())}`;
-  }
-  function buildSheet() {
-    const d = new Date();
-    const lines = [];
-    lines.push(`# UI 批注反馈（${items.length} 处）`, '');
-    lines.push(`- 时间：${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())} ${pad2(d.getHours())}:${pad2(d.getMinutes())}`);
-    const vp = items[0].viewport;
-    lines.push(`- 视口：${vp.width}×${vp.height}（像素比 ${vp.dpr}）`);
-    lines.push('- 说明：每处的「源码」是选中元素在代码里的位置；截图里红框是选中的元素。', '');
-    const pages = [];
-    for (const it of items) {
-      let g = pages.find((p) => p.url === it.page.url);
-      if (!g) pages.push(g = { url: it.page.url, title: it.page.title, items: [] });
-      g.items.push(it);
-    }
-    for (const g of pages) {
-      lines.push(`## 页面：${g.title ? g.title + ' — ' : ''}${g.url}`, '');
-      const ctx = g.items[0].context;
-      if (ctx) lines.push(`页面上下文：${Object.entries(ctx).map(([k, v]) => `${k}=${typeof v === 'object' ? JSON.stringify(v) : v}`).join('，')}`, '');
-      for (const it of g.items) {
-        const n = items.indexOf(it) + 1;
-        lines.push(`### ${n}. ${it.note.split('\n')[0]}`);
-        if (it.note.includes('\n')) lines.push('', it.note.split('\n').slice(1).map((l) => '> ' + l).join('\n'), '');
-        const t = it.target;
-        lines.push(`- 元素：\`${t.selector}\`${t.text ? ` · 文本「${t.text}」` : ''}`);
-        if (it.source) lines.push(`- 源码：\`${fmtSource(it.source)}\`（${it.source.kind}）`);
-        if (t.components?.length) lines.push(`- 组件层级：${t.components.join(' › ')}`);
-        lines.push(`- 尺寸：${it.rect.width}×${it.rect.height}，页面坐标 (${it.rect.x}, ${it.rect.y})`);
-        if (it.styles) lines.push(`- 当前样式：${it.styles}`);
-        if (it.shot?.path) lines.push(`- 截图：${it.shot.path}`);
-        else if (it.shot?.error) lines.push(`- 截图：无（${it.shot.error}）`);
-        lines.push('');
-      }
-    }
-    return lines.join('\n').trimEnd() + '\n';
-  }
-  // 截图存进「下载/圈点截图/」，每张只存一次：同一轮反复复制时复用已存的路径。
-  // 扩展会删掉 7 天前的截图，所以超过 6 天的重新存一份，免得反馈单里的路径已经失效。
-  const SHOT_REUSE_MS = 6 * 86400000;
   async function exportSheet() {
     if (!items.length) return;
     const btn = panel.querySelector('.copy');
-    btn.disabled = true; btn.textContent = '生成中…';
+    btn.disabled = true; btn.textContent = '正在生成…';
     try {
-      const round = stamp();
-      const todo = items.filter((it) => it.shot?.key && !(it.shot.path && Date.now() - it.shot.savedAt < SHOT_REUSE_MS));
-      if (bridgeReady && todo.length) {
-        try {
-          const shots = todo.map((it) => ({ key: it.shot.key, name: `${round}-${pad2(items.indexOf(it) + 1)}.png` }));
-          const byKey = await call('exportShots', { shots }, 60000);
-          for (const it of todo) {
-            if (byKey[it.shot.key]) Object.assign(it.shot, { path: byKey[it.shot.key], savedAt: Date.now() });
-          }
-          save();
-        } catch (err) { toast('截图保存失败：' + err.message, 4000); }
-      }
-      const text = buildSheet();
-      window.__uiFeedbackLastSheet = text;
+      const { text, count } = await call('export');
+      window.__redlineLastSheet = text;
       const copied = await navigator.clipboard.writeText(text).then(() => true, () => false);
-      if (copied) toast(`已复制 ${items.length} 处批注，粘贴给 AI 即可`);
+      if (copied) toast(`已复制 ${count} 处修改意见，粘贴给 AI 即可`);
       else showModal(text);
+    } catch (err) {
+      toast('没能生成修改意见：' + err.message, 4000);
     } finally {
-      btn.disabled = !items.length; btn.textContent = '复制反馈单';
+      btn.disabled = !items.length; btn.textContent = '复制给 AI';
     }
   }
   panel.querySelector('.copy').onclick = exportSheet;
@@ -790,14 +887,17 @@
     if (ok) { modal.classList.remove('show'); toast('已复制'); }
   };
 
-  // 给自动化测试和其他承载方用的最小接口
-  window.__uiFeedback = {
-    version: '0.1.0',
+  // 给自动化测试用的最小接口
+  window.__redline = {
+    version: '0.2.0',
     items: () => JSON.parse(JSON.stringify(items)),
+    round: () => JSON.parse(JSON.stringify(round)),
     resolveSource,
-    buildSheet,
     exportSheet,
     togglePanel,
+    annotating: () => annotating,
   };
+  applyTheme();
   render();
+  try { if (sessionStorage.getItem(MODE_KEY)) setAnnotating(true); } catch {}
 })();

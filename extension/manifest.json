@@ -1,10 +1,12 @@
 {
   "manifest_version": 3,
-  "name": "圈点 · UI 批注",
-  "short_name": "圈点",
-  "description": "在任意网页类设计稿上按住 ⌥ 圈选元素、逐处写批注，一键生成带源码位置和截图的反馈单给 AI。",
-  "version": "0.1.0",
-  "minimum_chrome_version": "111",
+  "name": "__MSG_name__",
+  "short_name": "__MSG_short_name__",
+  "description": "__MSG_description__",
+  "default_locale": "en",
+  "version": "0.2.0",
+  "minimum_chrome_version": "116",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA1xkz9PxmhquwiYzurrkQ9W3JxkPC3o1N8mornU8p/czEBnlakczyMU3oG4OtusfoQ6disPBUmPuzgGj5ZhIoNOxNfRNplICzLShzk/16goxTwyZHtrYxoJV5GkpIRlS0z1YGBsL5nSHxU5RcAcZ82hEzntP3JPdZaIi6E765GX0RSXw3Po1REv/uxOlmrpG2xLv0sskTfcoAxzwfFqFdm8bW2tGDnuFR6RNlJmO/8/QCyHK9J6qyPhI1VosQrlEG6FAeRkPsBcitueWVvI5PKsco00X3pcDg5H1YPA+v5wQ5/uudVby0hkqNUuzBdoXw3AnbDMmNdOe1BNWujR4VRQIDAQAB",
   "icons": {
     "16": "icons/icon-16.png",
     "32": "icons/icon-32.png",
@@ -13,11 +15,11 @@
   },
   "permissions": [
     "storage",
-    "downloads",
-    "downloads.ui",
     "scripting",
     "activeTab",
-    "tabs"
+    "tabs",
+    "sidePanel",
+    "nativeMessaging"
   ],
   "host_permissions": [
     "<all_urls>"
@@ -26,11 +28,14 @@
     "service_worker": "src/background.js"
   },
   "action": {
-    "default_title": "圈点：本地页面自动启用；在其他网站点这里启用",
+    "default_title": "__MSG_action_title__",
     "default_icon": {
       "16": "icons/icon-16.png",
       "32": "icons/icon-32.png"
     }
+  },
+  "side_panel": {
+    "default_path": "src/panel.html"
   },
   "content_scripts": [
     {
@@ -70,11 +75,13 @@
         "file:///*"
       ],
       "js": [
+        "src/sheet.js",
         "src/core.js"
       ],
       "run_at": "document_idle",
       "world": "MAIN",
       "all_frames": false
     }
-  ]
+  ],
+  "options_page": "src/panel.html?page=settings"
 }
