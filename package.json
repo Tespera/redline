@@ -1,0 +1,15 @@
+{
+  "name": "ui-feedback",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "fixture:react": "vite tests/fixtures/react-app --port 5199 --strictPort"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-react": "^5.1.0",
+    "fake-ui": "file:tests/fixtures/fake-ui",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0",
+    "vite": "^7.3.0"
+  }
+}

@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>静态设计稿示例</title>
+<style>
+  body { font: 14px/1.6 -apple-system, sans-serif; margin: 0; padding: 40px; background: #f6f6f4; }
+  .card { width: 360px; padding: 20px; border-radius: 12px; background: #fff; box-shadow: 0 2px 8px #0001; }
+  .card h2 { margin: 0 0 8px; font-size: 18px; }
+  .actions { display: flex; gap: 8px; margin-top: 16px; }
+  .btn { padding: 6px 14px; border-radius: 6px; border: 1px solid #ddd; background: #fff; }
+  .btn.primary { background: #1f6feb; color: #fff; border-color: #1f6feb; }
+  a.download { display: inline-block; margin-top: 24px; }
+</style>
+</head>
+<body>
+  <section class="card" id="profile">
+    <h2 class="title">项目概览</h2>
+    <p class="desc">这是一张静态设计稿，用来测试批注工具。</p>
+    <div class="actions">
+      <button class="btn">取消</button>
+      <button class="btn primary">保存</button>
+    </div>
+  </section>
+  <a class="download" href="data:text/plain,hello" download="x.txt">下载链接（⌥+点击不应触发下载）</a>
+</body>
+</html>
