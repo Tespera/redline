@@ -1,5 +1,26 @@
 {
   "name": "redline",
+  "version": "0.2.0",
+  "description": "Point-and-click UI feedback for AI coding agents: annotate any web page and copy one feedback sheet with source file:line, component tree, styles and screenshots.",
+  "keywords": [
+    "chrome-extension",
+    "ui-feedback",
+    "design-review",
+    "annotation",
+    "ai-coding",
+    "claude-code",
+    "codex",
+    "cursor",
+    "react",
+    "vue",
+    "svelte"
+  ],
+  "homepage": "https://github.com/Tespera/redline#readme",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Tespera/redline.git"
+  },
+  "license": "MIT",
   "private": true,
   "type": "module",
   "scripts": {

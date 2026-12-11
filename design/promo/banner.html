@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<!-- 宣传图（README 头图 / GitHub 社交预览图），1280×640。截图来自 capture.py 的真实运行结果，由 render.py 渲染成 PNG。 -->
+<style>
+  * { box-sizing: border-box; margin: 0; }
+  html, body { width: 1280px; height: 640px; overflow: hidden; }
+  body {
+    position: relative; font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", sans-serif; color: #f5f2ee;
+    background:
+      radial-gradient(640px 420px at 0% 0%, rgba(232,64,42,.22), transparent 70%),
+      radial-gradient(520px 420px at 100% 100%, rgba(232,64,42,.12), transparent 70%),
+      #121110;
+  }
+  body::before {
+    content: ""; position: absolute; inset: 0; opacity: .5;
+    background-image: radial-gradient(rgba(255,255,255,.07) 1px, transparent 1px); background-size: 22px 22px;
+    mask-image: linear-gradient(90deg, #000 0%, transparent 55%);
+  }
+  .copy { position: absolute; left: 60px; top: 52px; width: 470px; }
+  .brand { display: flex; align-items: center; gap: 12px; font-size: 24px; font-weight: 700; letter-spacing: -.01em; }
+  .brand img { width: 42px; height: 42px; }
+  h1 { margin-top: 30px; font-size: 44px; line-height: 1.04; letter-spacing: -.035em; font-weight: 800; }
+  h1 em { font-style: normal; position: relative; white-space: nowrap; margin-left: 8px; }
+  /* 「圈出来」的那一笔：和图标同一个朱砂色 */
+  h1 em::after {
+    content: ""; position: absolute; left: -9px; right: -10px; top: -2px; bottom: -5px;
+    border: 3px solid #e8402a; border-radius: 50%; transform: rotate(-3deg);
+  }
+  p.lede { margin-top: 20px; font-size: 15.5px; line-height: 1.55; color: rgba(245,242,238,.66); }
+  p.lede b { color: #f5f2ee; font-weight: 600; }
+  .chips { position: absolute; left: 560px; top: 524px; width: 680px; display: flex; justify-content: center; gap: 8px; }
+  .chips span { white-space: nowrap; padding: 6px 14px; border-radius: 999px; border: 1px solid rgba(255,255,255,.14); color: rgba(245,242,238,.82); font-size: 13px; }
+
+  .window {
+    position: absolute; left: 560px; top: 64px; width: 680px; border-radius: 12px; overflow: hidden; background: #1d1c1b;
+    box-shadow: 0 0 0 1px rgba(255,255,255,.08), 0 30px 80px rgba(0,0,0,.55);
+  }
+  .bar { height: 30px; display: flex; align-items: center; gap: 7px; padding: 0 12px; background: #262524; }
+  .bar i { width: 10px; height: 10px; border-radius: 50%; background: #4a4846; }
+  .bar .url { margin-left: 14px; flex: 1; max-width: 300px; height: 18px; border-radius: 999px; background: #1a1918; color: rgba(245,242,238,.5); font-size: 10.5px; line-height: 18px; padding-left: 10px; }
+  .window img { display: block; width: 100%; }
+
+  .sheet {
+    position: absolute; left: 60px; top: 372px; width: 452px; padding: 14px 16px 16px; border-radius: 10px;
+    background: #faf8f5; color: #2a2826; box-shadow: 0 0 0 1px rgba(0,0,0,.06), 0 24px 60px rgba(0,0,0,.5);
+    font: 11.5px/1.6 ui-monospace, "SF Mono", Menlo, monospace;
+  }
+  .sheet .tag { display: inline-flex; align-items: center; gap: 6px; margin-bottom: 8px; padding: 2px 9px; border-radius: 999px; background: #e8402a; color: #fff; font: 600 11px/18px -apple-system, sans-serif; }
+  .sheet .h { color: #1c1b1a; font-weight: 700; }
+  .sheet .k { color: #c8341f; }
+  .sheet .dim { color: #8a8580; }
+</style>
+</head>
+<body>
+  <div class="copy">
+    <div class="brand"><img src="../icon.svg" alt="">Redline</div>
+    <h1>Point at the UI.<br>AI edits the <em>right line.</em></h1>
+    <p class="lede">A Chrome extension for AI-assisted front-end work. Click any element, write a note, and copy <b>one feedback sheet</b> with source <b>file:line</b>, component tree, styles and screenshots.</p>
+  </div>
+
+  <div class="window">
+    <div class="bar"><i></i><i></i><i></i><span class="url">localhost:5173</span></div>
+    <img src=".shots/popover.png" alt="">
+  </div>
+
+  <div class="chips"><span>Claude Code · Codex · Cursor</span><span>React · Vue · Svelte · HTML</span><span>100% local, no account</span></div>
+
+  <div class="sheet">
+    <div class="tag">⧉ Copied for AI · 4 notes</div>
+<pre><span class="h">### 2. PlanCard「Most popular」</span>
+<span class="k">**修改意见**</span>：Yellow badge fights the blue CTA.
+Use a subtle outline badge instead.
+- 源码：<span class="k">`src/Pricing.jsx:22:25`</span>（React）
+- 组件层级：Pricing › PlanCard
+- 当前样式：12px 700 · 背景 #ffcf33 · 圆角 999px
+- 截图：<span class="dim">~/.redline/shots/…/004857-02.webp</span></pre>
+  </div>
+</body>
+</html>

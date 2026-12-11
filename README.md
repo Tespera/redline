@@ -1,128 +1,167 @@
-# Redline
+<p align="center">
+  <img src="docs/assets/banner.png" alt="Redline: click any element on a web page, write a note, and copy an AI-ready feedback sheet with source file:line, component tree, styles and screenshots" width="100%">
+</p>
 
-Redline，取设计行业「redlines」（红笔标注尺寸与修改意见的设计稿）之意；图标是朱砂底上一笔画成的圈，收笔后落一点，源文件和生成脚本在 `design/`。浏览器是中文界面时扩展名显示「Redline · UI 批注」。
+<h1 align="center">Redline</h1>
 
-在任意网页类设计稿上**按住 ⌥ 选元素、逐处写一句批注**，一键生成修改意见发给 AI。修改意见里每处都带源码位置、组件层级、当前样式和局部截图，AI 不用再从截图里猜你说的是「哪里」。
+<p align="center">
+  <b>Point-and-click UI feedback for AI coding agents.</b><br>
+  Click any element on a web page, write what should change, and copy one feedback sheet that tells Claude Code, Codex or Cursor <i>exactly</i> which line to edit.
+</p>
 
-适用：Claude 写的静态 HTML 稿、各设计技能的对比页和原型、任何项目的开发服务（React / Vue / Svelte / 纯 HTML）。不适用：原生 App、图片和 PDF 稿。
+<p align="center">
+  <a href="LICENSE"><img alt="MIT License" src="https://img.shields.io/badge/license-MIT-e8402a"></a>
+  <img alt="Chrome Manifest V3" src="https://img.shields.io/badge/Chrome-Manifest%20V3-4285F4?logo=googlechrome&logoColor=white">
+  <img alt="Version 0.2.0" src="https://img.shields.io/badge/version-0.2.0-222">
+  <img alt="React, Vue, Svelte, HTML" src="https://img.shields.io/badge/works%20with-React%20·%20Vue%20·%20Svelte%20·%20HTML-222">
+</p>
 
-## 安装（Chrome 和 ego lite 一样）
+<p align="center">
+  <b>English</b> · <a href="README.zh-CN.md">简体中文</a>
+</p>
 
-1. 地址栏打开 `chrome://extensions`，右上角打开「开发者模式」。
-2. 点「加载已解压的扩展程序」，选本仓库的 `extension/` 目录。
-3. 在仓库根目录运行 `./install.sh`，安装本地助手（截图和历史轮次要靠它存到 `~/.redline/`）。可重复运行；`./install.sh --uninstall` 取消注册。
-4. 要在本地 `file://` 打开的 HTML 稿上用：在扩展详情里打开「允许访问文件网址」。
+---
 
-改了扩展代码后，在 `chrome://extensions` 里点扩展卡片上的刷新按钮，再刷新页面。升级了 Python 后重新运行一次 `./install.sh`（本地助手记的是安装时的 Python 路径）。
+**Redline is a free, open-source Chrome extension for reviewing web UIs built with AI.** Instead of sending your agent a screenshot and "make the button smaller" and hoping it guesses which button, you hold <kbd>⌥ Option</kbd>, click the element, and type your note. Redline turns every note into a Markdown item carrying the element's **source location (`src/Pricing.jsx:22:25`)**, **component chain**, **current computed styles** and **a cropped screenshot**, then copies the whole round to your clipboard. Paste it into your agent and it edits the right file on the first try.
 
-## 用法
+The name comes from design *redlines*: the marked-up mockups designers hand to engineers.
 
-| 操作 | 作用 |
-|---|---|
-| 按住 `⌥` 移动鼠标 | 高亮鼠标下的元素，标签显示组件名、元素、尺寸 |
-| `⌥` + `↑` / `↓` | 选中外面一层 / 回到里面一层（点到文字但想选整张卡片时用） |
-| `⌥` + 点击 | 选中并写批注：Enter 保存，Shift+Enter 换行，Esc 取消；弹层里也能用「外层 / 内层」调整 |
-| 点页面上的编号 | 修改或删除这一处 |
-| 右下角浮窗「复制给 AI」 | 生成 Markdown 修改意见复制到剪贴板，粘贴给 AI 即可 |
-| 双击 `⌥` | 进入批注模式：不用按着 ⌥，鼠标移到哪高亮哪，点击写修改意见，`↑` `↓` 切换层级，可连续标多处；再双击 `⌥` 或按 `Esc` 退出。刷新页面后仍保持。可在设置里关掉 |
-| 浮窗上的侧边栏按钮 | 这一次改在侧边栏里看（见下） |
-| 侧边栏右上角的齿轮 | 打开设置（浮窗上不放设置入口；没装本地助手时，浮窗提示里的「查看安装方法」会打开侧边栏的设置） |
+## Why
 
-- 本地页面（localhost、127.0.0.1、`*.local`、`*.test`、`file://`）自动启用；其他网站点一下工具栏里的扩展图标启用。
-- **一轮反馈可以跨页面、跨标签页**：在哪个标签页标的都汇总到同一轮，修改意见按页面分组，编号在页面标记、浮窗、侧边栏、修改意见四处一致。浏览器重启后这一轮还在。
-- 复制过、之后没再改时，浮窗和侧边栏里的「清空」变成「开始新一轮」；上一轮的修改意见已经存档，可在侧边栏「历史」里找回。
-- ⌥+点击会被拦下，不会触发页面上的按钮、链接或下载。
+AI agents are good at changing code and bad at knowing *where* the thing you are pointing at lives. A screenshot loses the DOM, the component and the file; a description like "the yellow badge on the middle card" costs the agent a search and is often wrong. Redline captures the context once, while you are looking at it, in a format agents read reliably.
 
-### 浮窗与侧边栏
+## How it works
 
-默认用页面右下角的浮窗。侧边栏是备选：点浮窗上的侧边栏按钮临时切过去，在侧边栏底部点「改用页面浮窗」切回来，都不改默认面板；想让工具栏图标直接打开侧边栏，在设置的「默认面板」里选。侧边栏开着时浮窗自动让位，页面上的编号标记照常显示。浮窗做默认，是因为侧边栏会挤占页面宽度，可能让设计稿换成窄屏布局。
+1. **Pick.** Hold <kbd>⌥</kbd> and move the mouse: the element under the cursor is outlined and labelled with its component, tag and size. <kbd>⌥</kbd> + <kbd>↑</kbd> / <kbd>↓</kbd> walks out to the parent card or back in.
+2. **Note.** <kbd>⌥</kbd> + click opens a note box. Write the change, press <kbd>Enter</kbd>. A numbered marker stays on the page.
+3. **Copy for AI.** Click **复制给 AI** (Copy for AI). You get one Markdown feedback sheet for every note in this round, across pages and tabs. Paste it into Claude Code, Codex, Cursor or any chat.
 
-侧边栏比浮窗多的：
+<p align="center">
+  <img src="docs/assets/annotate.png" alt="Redline in action on a React pricing page: numbered markers, an open note box on the selected button, and the floating panel listing every note with its source file and line" width="100%">
+</p>
 
-| 功能 | 说明 |
-|---|---|
-| 缩略图 | 每处带局部截图缩略图 |
-| 跳回原处 | 点一条，切到它所在的标签页（关了就新开），滚到元素并闪几下 |
-| 整理 | 悬停时在代码位置那一行出现「修改 / 删除」图标；拖动调整同一页面内的顺序 |
-| 预览 | 复制前先看完整的修改意见 |
-| 历史 | 以往每轮复制过的修改意见，能查看、再复制；截图过期的会注明。底部「清空历史」（连点两次）删掉以往各轮的记录和它们的截图，本轮不动 |
+## What the agent receives
 
-## 设置
+A real sheet generated from the page above (screenshot paths shortened):
 
-设置在侧边栏里（齿轮进入，「‹ 返回」回到批注列表）；浏览器扩展菜单里的「选项」打开的也是同一份。没装本地助手时最上面提示安装步骤；下面分六类：面板与外观（默认面板、浮窗位置、浅色 / 深色）、快捷键（双击 ⌥ 进入批注模式的开关，全部快捷键直接列出）、自动启用的网站（本地页面始终启用，另可加网站）、修改意见格式（开头的话、每处附带哪些信息；实际效果用批注列表底部的「预览」看）、截图与存储（保存位置、WebP / PNG、截图留白、截图和修改意见各保留多久）、关于。
+```markdown
+# UI 修改意见（4 处）
 
-## 修改意见的格式
+请按下面逐条修改。每处附有元素在代码里的位置和截图（红框是选中的元素），改完告诉我每处改了哪个文件。
 
-每处的小标题只用来指认「是哪个元素」（组件名或标签 + 一小段文字），修改意见单独一行、以「**修改意见**：」开头，多行意见用引用块。不把意见直接当标题：意见可能很长、分多行，做标题会被截断或拆散，AI 也容易把标题当成章节名，而不是要执行的要求。
+## 页面：Lumen — Pricing
 
-时间按 macOS 系统设置里的时区（由本地助手读取），不按浏览器进程的 TZ 环境变量：从设置了别的 TZ 的进程（如 Claude 会话）里启动的浏览器会继承那个时区。不提供手动设置时区。
+http://localhost:5173/
 
-## 截图和历史轮次存在哪
+### 1. Pricing「Analytics your whole tea…」
 
-浏览器扩展只能往「下载」目录写文件，所以由本地助手（`./install.sh` 安装）写到 `~/.redline/`：
+**修改意见**：Headline is too loud. Drop to 44px and keep it on two lines.
 
+- 源码：`src/Pricing.jsx:37:9`（React）
+- 组件层级：Pricing
+- 元素：`div#root > header > h1.headline`
+- 尺寸：760×117，位于页面 (340, 158)
+- 当前样式：字体 54px/58.32px 800 · 文字色 rgb(20, 22, 26) · 外边距 16px 340px 10px 340px
+- 截图：/Users/you/.redline/shots/2026-12-12/004857-mxj80c3zzy7b.webp
+
+### 2. PlanCard「Most popular」
+
+**修改意见**：Yellow badge fights the blue CTA. Use a subtle outline badge instead.
+
+- 源码：`src/Pricing.jsx:22:25`（React）
+- 组件层级：Pricing › PlanCard
+- 元素：`div#root > section.plans > article.plan.pro:nth-of-type(2) > span.badge`
+- 当前样式：字体 12px/18.6px 700 · 文字色 rgb(20, 22, 26) · 背景 rgb(255, 207, 51) · 圆角 999px
+- 截图：/Users/you/.redline/shots/2026-12-12/004857-mxj80cb9dhfz.webp
 ```
-~/.redline/
-├── shots/2026-12-11/143012-<编号>.webp  截图，拍下即存，默认保留 7 天（格式可改 PNG）
-├── rounds/2026-12-11-143012.md          每轮修改意见（按这一轮开始的时间命名），每次复制都更新，默认保留 90 天
-├── host/                                本地助手本体（install.sh 复制过来，不要手改）
-└── config.json                          保留期，设置页里改，也可手改：{"shot_days": 7, "round_days": 90}
+
+Section labels are in Chinese today (源码 = source, 组件层级 = component chain, 当前样式 = current styles, 截图 = screenshot). Your notes can be in any language, and agents read the sheet the same way.
+
+## Features
+
+- **Source location, not guesswork.** Resolves the element to `file:line:column` from React dev builds (React 18 `_debugSource`, React 19 via JSX call stacks + source maps), Vue (`__file`), Svelte (`__svelte_meta`), [code-inspector-plugin](https://github.com/zh-lx/code-inspector) style `data-*` attributes, or the static HTML file itself. Elements inside UI libraries in `node_modules` resolve to the line in *your* code that renders them.
+- **Screenshots the agent can open.** Each note gets a cropped screenshot (WebP or PNG) saved under `~/.redline/`, with its absolute path in the sheet, so multimodal agents can look at the exact element.
+- **One round across pages and tabs.** Annotate the landing page, the dashboard and the modal in different tabs; the sheet groups notes by page and keeps numbering consistent everywhere. Rounds survive reloads and browser restarts.
+- **Annotation mode.** Double-tap <kbd>⌥</kbd> to annotate without holding the key: hover highlights, click writes a note, <kbd>Esc</kbd> exits.
+- **Side panel.** Thumbnails, jump back to any element (it scrolls and flashes), reorder by drag, edit or delete, preview the sheet before copying, and browse the history of past rounds.
+- **Safe on real pages.** <kbd>⌥</kbd> + click is swallowed, so annotating a link or a submit button never navigates, submits or downloads.
+- **Local only.** No account, no server, no analytics. Notes live in the extension's local storage; screenshots and archived rounds are written to `~/.redline/` by a tiny Python helper that uses only the standard library.
+
+<p align="center">
+  <img src="docs/assets/side-panel.png" alt="Redline side panel: the current round with screenshot thumbnails, source locations, preview, history and Copy for AI" width="300">
+</p>
+
+## Install
+
+Redline is not on the Chrome Web Store yet; load it unpacked. Works in Chrome, Edge, Brave, Chromium and ego lite (Chromium 116+).
+
+```bash
+git clone https://github.com/Tespera/redline.git
+cd redline
+./install.sh            # installs the local helper (macOS) and registers it with every Chromium browser it finds
 ```
 
-- 选 `~/.redline/` 是因为修改意见里每张截图的路径都要给 AI 读，短路径、无空格最稳，也和 `~/.claude`、`~/.codex` 的惯例一致。
-- 过期文件由本地助手在被调用时顺带清理（每小时最多一次）。
-- 没复制进修改意见就删掉的一处、或清空的一轮，截图当场删除；进过修改意见的截图留到过期，历史轮次还要用；在「历史」里清空时，以往各轮引用的截图一并删除。
-- **没装本地助手时**：照常标注和复制，修改意见里截图一行写「无（未安装本地助手……）」，浮窗和侧边栏会提示安装；不会退回到「下载」目录。
+1. Open `chrome://extensions` and turn on **Developer mode**.
+2. Click **Load unpacked** and choose the `extension/` folder.
+3. To annotate local `file://` HTML mockups, open the extension's details and enable **Allow access to file URLs**.
 
-## 源码定位的来源
+Redline turns itself on for local pages (`localhost`, `127.0.0.1`, `*.local`, `*.test`, `file://`). On any other site, click the toolbar icon to enable it for that tab.
 
-按可靠程度依次尝试，找到即停：
+`./install.sh` is safe to re-run (do so after upgrading Python); `./install.sh --uninstall` unregisters the helper and keeps your saved files. Without the helper, Redline still works; the sheet just omits screenshot paths.
 
-1. 元素或祖先上的定位属性：`data-insp-path`（code-inspector-plugin）、`data-v-inspector`、`data-source-loc`、`data-source`、`data-loc`、`data-locator`。
-2. React 开发模式：React 18 及以前读 `_debugSource`；React 19 读 JSX 创建处的调用栈，再经源码映射还原到原始文件行号。组件库（`node_modules`）内部的元素会一路往上找，停在业务代码里调用它的那一行。
-3. Vue 开发模式：组件的 `__file`（只有文件，没有行号）。
-4. Svelte 开发模式：`__svelte_meta`。
-5. 静态页面：页面文件本身；开始标签在源码里唯一时补上行号。
+## Shortcuts
 
-## 页面上下文（可选）
+| Action | What it does |
+|---|---|
+| Hold <kbd>⌥</kbd> and move | Highlight the element under the cursor (component · tag · size) |
+| <kbd>⌥</kbd> + <kbd>↑</kbd> / <kbd>↓</kbd> | Select the parent / go back to the child |
+| <kbd>⌥</kbd> + click | Write a note. <kbd>Enter</kbd> saves, <kbd>Shift</kbd>+<kbd>Enter</kbd> new line, <kbd>Esc</kbd> cancels |
+| Double-tap <kbd>⌥</kbd> | Enter / leave annotation mode (no key holding needed) |
+| Click a numbered marker | Edit or delete that note |
 
-项目想让修改意见带上「当前角色」这类信息，在页面上挂一个函数即可，只在开发模式挂：
+## Optional: add page context
+
+If your app has state the agent should know about (current role, tenant, feature flag), expose it in development builds and it is appended to the sheet:
 
 ```js
 if (import.meta.env.DEV) {
-  window.__REDLINE_CONTEXT__ = () => ({ 角色: currentRole(), 租户: tenantName() });
+  window.__REDLINE_CONTEXT__ = () => ({ role: currentRole(), tenant: tenantName() });
 }
 ```
 
-## 结构
+## FAQ
 
-| 文件 | 作用 |
-|---|---|
-| `extension/src/background.js` | 一轮批注的唯一持有者（`chrome.storage.local`），所有改动在这里串行写入；截图排队（浏览器限每秒 2 次）、调用本地助手、侧边栏开关、跨标签页跳转、非本地网站按需注入 |
-| `extension/src/core.js` | 页面里的批注层（页面环境，要读 React/Vue 开发期信息）：选元素、写批注、标记、浮窗 |
-| `extension/src/bridge.js` | 页面里的中转（隔离环境）：转发核心层的请求、裁剪截图和缩略图、把后台的最新数据推给核心层 |
-| `extension/src/panel.*` | 侧边栏 |
-| `extension/src/settings.js` | 侧边栏里的设置视图（标记在 `panel.html`，样式在 `panel.css`） |
-| `extension/src/sheet.js` | 修改意见的生成、编号规则和设置默认值，后台、页面、侧边栏、设置页共用这一份 |
-| `host/redline-host.py` | 本地助手：写截图和修改意见、列出和读取历史轮次、清空历史、按保留期清理。只用 Python 标准库 |
-| `install.sh` | 安装本地助手并在已装的 Chrome、Chromium、ego lite、Edge、Brave 里注册 |
+**How do I give precise UI feedback to Claude Code (or Codex, Cursor, Copilot)?**
+Run your app locally, annotate the elements with Redline, click Copy for AI and paste the sheet into the agent. Each item already contains the file and line, so the agent edits instead of searching.
 
-`manifest.json` 里有固定的 `key`，扩展 ID 因此固定为 `djffbiddibiioianofchgcodbpilgooh`，不随目录和浏览器变化；本地助手的注册文件按这个 ID 放行。不要删掉或改动这个 `key`。
+**Does it work with any framework?**
+Any web page works. Source locations are exact for React, Vue and Svelte development builds (e.g. a Vite dev server) and for static HTML; production builds without source information still get the DOM path, styles and screenshot.
 
-## 测试
+**Does Redline send my code or screenshots anywhere?**
+No. Everything stays on your machine. The extension only reads the page you are annotating (and its source maps) and talks to the local helper over Chrome Native Messaging.
+
+**Is the interface available in English?**
+Not yet. The in-page UI and the sheet's section labels are in Simplified Chinese; the extension name and description are localized. Notes can be in any language.
+
+**Windows and Linux?**
+The extension runs in any Chromium browser. The screenshot helper's installer currently targets macOS only; on other systems Redline works without saved screenshots.
+
+**How is it different from a screenshot markup tool?**
+Markup tools produce pixels. Redline produces the element's identity: file, line, component chain and computed styles, plus the pixels. That is what an agent needs to make the change.
+
+## Development
 
 ```bash
-pnpm install                                              # 测试直接用仓库里的本地助手，不需要先 ./install.sh
-pnpm fixture:react                                        # 另开一个终端：React 19 示例页，5199 端口
-python3 -m http.server 5198 --bind 127.0.0.1 -d tests/fixtures/static   # 再开一个：静态稿，5198 端口
-python3 tests/e2e.py /tmp/redline-e2e                     # 在 Chromium 里加载扩展跑完整流程
-REDLINE_BROWSER="/Applications/ego lite.app/Contents/MacOS/ego lite" python3 tests/e2e.py /tmp/redline-e2e-ego   # 在 ego lite 里跑
+pnpm install
+pnpm fixture:react                                                       # React 19 fixture on :5199
+python3 -m http.server 5198 --bind 127.0.0.1 -d tests/fixtures/static    # static fixture on :5198
+python3 tests/e2e.py /tmp/redline-e2e                                    # end-to-end run in Chromium via Playwright
 ```
 
-测试用临时的浏览器配置和临时的落盘目录（`REDLINE_HOME`），不碰 `~/.redline` 里的真实数据。覆盖：源码定位（React 19、组件库内部元素、静态稿）、⌥↑ 换层级、截图即存、复制与存档、刷新后找回标记、跨标签页汇总与跳转、侧边栏（缩略图、改措辞、拖动排序及跨页面拦截、预览、复制、历史、开始新一轮）、删除未复制的一处时清掉截图、保留期清理、清空历史、没装本地助手时的降级、从浮窗打开侧边栏。
+The end-to-end suite loads the unpacked extension and the helper into a throwaway browser profile and a temporary data directory, and covers source resolution, cross-tab rounds, the side panel, history and retention. Architecture notes, storage layout and settings are documented in the [Chinese README](README.zh-CN.md#结构).
 
-## 外观
+The banner and screenshots in this README are produced by real runs: `python3 design/promo/capture.py && python3 design/promo/render.py`.
 
-批注界面跟随系统的浅色 / 深色设置，不跟页面主题走（它是浏览器工具，不属于设计稿本身）。按钮统一为全圆角胶囊形；浮窗和批注框是 8px 小圆角。图标统一用线性图标（Lucide 风格）。
+## License
 
-改图标：`python3 design/make_icon.py && python3 design/render_icons.py`。16、32 像素用笔画等宽的简化版（`icon-small.svg`），48、128 像素用毛笔版（`icon.svg`）。
+[MIT](LICENSE)
