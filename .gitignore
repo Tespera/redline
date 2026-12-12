@@ -1,6 +1,6 @@
 node_modules
 .DS_Store
 __pycache__/
-.claude/worktrees/
+.claude/
 design/promo/.shots/
 dist/
