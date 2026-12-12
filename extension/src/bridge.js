@@ -7,12 +7,16 @@
 (() => {
   if (window.__redlineBridge) return;
   window.__redlineBridge = true;
+  const uiLang = chrome.i18n.getUILanguage();
+  // 这里不加载文案：浏览器在同一页面里对扩展的同一个文件只注入一次，隔离层先用了，页面层就拿不到。
+  // 自己产生的错误带代号（文案的键）交给核心层翻译；后台转来的错误已经是界面语言。
+  const coded = (code) => Object.assign(new Error(code), { code });
 
   const toCore = (data) => window.postMessage({ __redline: 'cmd', ...data }, '*');
   const send = (msg) => new Promise((resolve, reject) => {
     chrome.runtime.sendMessage(msg, (res) => {
       if (chrome.runtime.lastError) return reject(new Error(chrome.runtime.lastError.message));
-      if (!res?.ok) return reject(new Error(res?.error || '扩展无响应'));
+      if (!res?.ok) return reject(res?.error ? new Error(res.error) : coded('noResponse'));
       resolve(res.result);
     });
   });
@@ -23,7 +27,8 @@
   const push = () => {
     if (!state.round) return;
     const sideOpen = !!state.ui?.sideWindows?.includes(windowId);
-    toCore({ cmd: 'state', round: state.round, sideOpen, host: state.host, settings: state.settings });
+    // 页面环境拿不到 chrome.i18n，浏览器界面语言随状态一起带过去
+    toCore({ cmd: 'state', round: state.round, sideOpen, host: state.host, settings: state.settings, uiLang });
   };
   send({ type: 'redline:hello' }).then((h) => {
     windowId = h.windowId;
@@ -49,7 +54,7 @@
     const x0 = Math.max(0, rect.x - pad), y0 = Math.max(0, rect.y - pad);
     const x1 = Math.min(window.innerWidth, rect.x + rect.width + pad);
     const y1 = Math.min(window.innerHeight, rect.y + rect.height + pad);
-    if (x1 <= x0 || y1 <= y0) throw new Error('元素不在可视区域内');
+    if (x1 <= x0 || y1 <= y0) throw coded('shotOffscreen');
     const w = Math.round((x1 - x0) * scale), h = Math.round((y1 - y0) * scale);
     const canvas = new OffscreenCanvas(w, h);
     const ctx = canvas.getContext('2d');
@@ -96,11 +101,11 @@
     const { id, type, payload = {} } = d;
     const reply = (data) => window.postMessage({ __redline: 'res', id, ...data }, '*');
     const handler = handlers[type];
-    if (!handler) return reply({ ok: false, error: '未知请求：' + type });
+    if (!handler) return reply({ ok: false, error: 'Unknown request: ' + type });
     try {
       reply({ ok: true, result: await handler(payload) });
     } catch (err) {
-      reply({ ok: false, error: String(err?.message || err) });
+      reply({ ok: false, error: String(err?.message || err), code: err?.code });
     }
   });
 

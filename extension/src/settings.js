@@ -3,7 +3,8 @@
 // 截图和修改意见的保留天数（属于本地助手，写进 ~/.redline/config.json）。
 // 依赖 panel.js 先加载（用它的 send、toast）；整体包在函数里，免得和 panel.js 的全局变量重名。
 (() => {
-const { withDefaults, DEFAULT_PREAMBLE, FIELDS } = globalThis.__redlineSheet;
+const { withDefaults, preambleOf, FIELDS } = globalThis.__redlineSheet;
+const { t } = globalThis.__redlineI18n;
 const root = document.querySelector('.settings');
 const $ = (s, el = root) => el.querySelector(s);
 const $$ = (s, el = root) => [...el.querySelectorAll(s)];
@@ -15,7 +16,7 @@ let host = null;
 async function save(patch) {
   const { settings: cur } = await chrome.storage.local.get('settings');
   await chrome.storage.local.set({ settings: { ...cur, ...patch } });
-  toast('已保存', { ms: 1400, tone: 'ok' });
+  toast(t('set.saved'), { ms: 1400, tone: 'ok' });
 }
 
 // ───────────────────────── 控件 ─────────────────────────
@@ -33,13 +34,13 @@ for (const seg of $$('.seg')) {
       const v = typeof settings[key] === 'number' || /Days$/.test(key) ? Number(b.dataset.v) : b.dataset.v;
       if (key === 'preferred') {
         await send({ type: 'redline:set-preferred', preferred: v });
-        toast('已保存', { ms: 1400, tone: 'ok' });
+        toast(t('set.saved'), { ms: 1400, tone: 'ok' });
       } else if (key === 'shotDays' || key === 'roundDays') {
         try {
           host = await send({ type: 'redline:set-host-config', [key]: v });
-          toast('已保存，过期的文件已清理', { ms: 1800, tone: 'ok' });
+          toast(t('set.savedPruned'), { ms: 1800, tone: 'ok' });
         } catch (err) {
-          toast('没能保存：' + err.message, { tone: 'error' });
+          toast(t('set.saveFailed', { msg: err.message }), { tone: 'error' });
         }
         render();
       } else {
@@ -55,15 +56,17 @@ doubleAlt.onchange = () => save({ doubleAlt: doubleAlt.checked });
 const sites = $('[data-key=sites]');
 sites.onchange = () => save({ sites: sites.value.split('\n').map((x) => x.trim()).filter(Boolean) });
 
+// 没改过（与当前语言的默认开头相同）存 null，切换语言时开头跟着换；清空存 ''，表示不要开头。
 const preamble = $('[data-key=preamble]');
-preamble.onchange = () => save({ preamble: preamble.value });
-$('.reset-preamble').onclick = () => { preamble.value = DEFAULT_PREAMBLE; save({ preamble: DEFAULT_PREAMBLE }); };
+preamble.onchange = () => save({ preamble: preamble.value === t('sheet.preamble') ? null : preamble.value });
+$('.reset-preamble').onclick = () => { preamble.value = t('sheet.preamble'); save({ preamble: null }); };
 
 const chips = $('.chips');
-for (const [k, name] of FIELDS) {
+for (const k of FIELDS) {
   const b = document.createElement('button');
   b.dataset.k = k;
-  b.textContent = name;
+  b.dataset.i18n = 'field.' + k;
+  b.textContent = t('field.' + k);
   b.onclick = () => save({ fields: { ...settings.fields, [k]: !settings.fields[k] } });
   chips.append(b);
 }
@@ -73,15 +76,17 @@ for (const [k, name] of FIELDS) {
 function renderHelper() {
   const box = $('.helper');
   const ok = !!host?.ok;
-  box.hidden = ok;
+  box.hidden = ok && !host.outdated;
   $('.saved').hidden = !ok;
   $('.saved .path').textContent = ok ? host.root : '';
   for (const s of $$('.host-seg')) s.classList.toggle('disabled', !ok);
-  if (ok) return;
-  box.innerHTML = `<div class="hhead"><span class="dot"></span><b></b></div>
-    <p>本地助手是一个随 Redline 附带的小程序，负责把截图存到你的电脑上，让 AI 能看到截图。不装也能标注和复制，只是不附截图。</p>
-    <ol class="steps"><li>打开「终端」，进入 Redline 的安装目录</li><li>运行 <code>./install.sh</code>，装一次即可，之后不用管它</li><li>回到这里，这条提示会自动消失</li></ol>`;
-  $('b', box).textContent = host?.reason === 'error' ? '连不上本地助手' : '还没安装本地助手';
+  if (box.hidden) return;
+  // 装了但版本旧：能用，只是要重新运行一次安装脚本
+  box.innerHTML = ok
+    ? `<div class="hhead"><span class="dot"></span><b></b></div><p>${t('helper.updateHtml')}</p>`
+    : `<div class="hhead"><span class="dot"></span><b></b></div><p></p><ol class="steps">${t('helper.stepsHtml')}</ol>`;
+  $('b', box).textContent = ok ? t('helper.outdated') : host?.reason === 'error' ? t('helper.error') : t('helper.missing');
+  if (!ok) $('p', box).textContent = t('helper.about');
 }
 
 function render() {
@@ -91,14 +96,17 @@ function render() {
   }
   doubleAlt.checked = settings.doubleAlt;
   if (document.activeElement !== sites) sites.value = settings.sites.join('\n');
-  if (document.activeElement !== preamble) preamble.value = settings.preamble;
+  if (document.activeElement !== preamble) preamble.value = preambleOf(settings);
   for (const b of $$('button', chips)) b.classList.toggle('on', !!settings.fields[b.dataset.k]);
+  for (const b of $$('.days button:not([data-i18n])')) b.textContent = t('days', { n: +b.dataset.v });
   renderHelper();
-  const ver = '版本 ' + chrome.runtime.getManifest().version;
+  const ver = t('set.version', { v: chrome.runtime.getManifest().version });
   $('.ver').textContent = ver;
   $('.ver2').textContent = ver;
-  $('.hver').textContent = host?.ok ? '版本 ' + host.version : '未安装';
+  $('.hver').textContent = host?.ok ? t('set.version', { v: host.version }) : t('set.notInstalled');
 }
+// 语言切换后 panel.js 已把带 data-i18n 的文字换好，这里重画由脚本填的部分（天数、助手状态、开头的话）
+window.addEventListener('redline:lang', render);
 
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area !== 'local') return;

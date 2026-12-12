@@ -4,7 +4,7 @@
   "short_name": "__MSG_short_name__",
   "description": "__MSG_description__",
   "default_locale": "en",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "minimum_chrome_version": "116",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA1xkz9PxmhquwiYzurrkQ9W3JxkPC3o1N8mornU8p/czEBnlakczyMU3oG4OtusfoQ6disPBUmPuzgGj5ZhIoNOxNfRNplICzLShzk/16goxTwyZHtrYxoJV5GkpIRlS0z1YGBsL5nSHxU5RcAcZ82hEzntP3JPdZaIi6E765GX0RSXw3Po1REv/uxOlmrpG2xLv0sskTfcoAxzwfFqFdm8bW2tGDnuFR6RNlJmO/8/QCyHK9J6qyPhI1VosQrlEG6FAeRkPsBcitueWVvI5PKsco00X3pcDg5H1YPA+v5wQ5/uudVby0hkqNUuzBdoXw3AnbDMmNdOe1BNWujR4VRQIDAQAB",
   "icons": {
@@ -75,6 +75,9 @@
         "file:///*"
       ],
       "js": [
+        "src/locales/en.js",
+        "src/locales/zh-CN.js",
+        "src/i18n.js",
         "src/sheet.js",
         "src/core.js"
       ],

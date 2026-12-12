@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width">
@@ -9,11 +9,11 @@
 <body>
 <header>
   <nav>
-    <button class="tab on" data-tab="round">本轮<span class="count"></span></button>
-    <button class="tab" data-tab="history">历史</button>
+    <button class="tab on" data-tab="round"><span data-i18n="tab.round"></span><span class="count"></span></button>
+    <button class="tab" data-tab="history" data-i18n="tab.history"></button>
   </nav>
   <span class="grow"></span>
-  <button class="gear icon" title="设置"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg></button>
+  <button class="gear icon" data-i18n-title="settings"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg></button>
 </header>
 
 <div class="hostTip" hidden></div>
@@ -22,14 +22,14 @@
   <section class="view" data-view="round">
     <div class="list"></div>
     <div class="empty" hidden>
-      <p>在页面上按住 <kbd>⌥</kbd> 移动鼠标选择元素，<kbd>⌥</kbd>+点击写一句修改意见。</p>
-      <p>跨页面、跨标签页标的都会汇总到这里。点一条可跳回页面上的位置，拖动可调整顺序。</p>
-      <p>不想一直按着 <kbd>⌥</kbd>？在页面上双击 <kbd>⌥</kbd> 进入批注模式，直接点元素就能写，再双击 <kbd>⌥</kbd> 或按 <kbd>Esc</kbd> 退出。</p>
+      <p data-i18n-html="side.empty1Html"></p>
+      <p data-i18n="side.empty2"></p>
+      <p data-i18n-html="side.empty3Html"></p>
     </div>
   </section>
 
   <section class="view" data-view="preview" hidden>
-    <div class="subhead"><button class="back">‹ 返回</button><span>复制前预览</span></div>
+    <div class="subhead"><button class="back" data-i18n="side.backLink"></button><span data-i18n="side.previewTitle"></span></div>
     <pre class="md"></pre>
   </section>
 
@@ -39,132 +39,140 @@
   </section>
 
   <section class="view" data-view="round-detail" hidden>
-    <div class="subhead"><button class="back">‹ 返回</button><span class="rtitle"></span></div>
+    <div class="subhead"><button class="back" data-i18n="side.backLink"></button><span class="rtitle"></span></div>
     <div class="note-line"></div>
     <pre class="md"></pre>
   </section>
   <section class="view settings" data-view="settings" hidden>
-    <div class="subhead"><button class="back icon" title="返回"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg></button><b>设置</b></div>
-    <div class="shead"><img src="../icons/icon-48.png" width="32" height="32" alt=""><div><b>Redline 设置</b><span class="ver"></span></div></div>
+    <div class="subhead"><button class="back icon" data-i18n-title="back"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg></button><b data-i18n="settings"></b></div>
+    <div class="shead"><img src="../icons/icon-48.png" width="32" height="32" alt=""><div><b data-i18n="set.title"></b><span class="ver"></span></div></div>
 
     <div class="helper" id="set-helper" hidden></div>
 
     <div class="sgroup" id="set-panel">
-      <h3>面板与外观</h3>
+      <h3 data-i18n="set.gPanel"></h3>
       <div class="srow">
-        <div class="sl">默认面板<small>点工具栏的 Redline 图标时打开哪个。浮窗不挤占页面宽度，设计稿保持原来的布局</small></div>
-        <div class="seg" data-key="preferred"><button data-v="float">浮窗</button><button data-v="side">侧边栏</button></div>
+        <div class="sl"><span data-i18n="set.preferred"></span><small data-i18n="set.preferredHint"></small></div>
+        <div class="seg" data-key="preferred"><button data-v="float" data-i18n="set.float"></button><button data-v="side" data-i18n="set.side"></button></div>
       </div>
       <div class="srow">
-        <div class="sl">浮窗位置</div>
-        <div class="seg" data-key="floatCorner"><button data-v="right">右下角</button><button data-v="left">左下角</button></div>
+        <div class="sl" data-i18n="set.corner"></div>
+        <div class="seg" data-key="floatCorner"><button data-v="right" data-i18n="set.right"></button><button data-v="left" data-i18n="set.left"></button></div>
       </div>
       <div class="srow">
-        <div class="sl">外观</div>
-        <div class="seg" data-key="theme"><button data-v="auto">跟随系统</button><button data-v="light">浅色</button><button data-v="dark">深色</button></div>
+        <div class="sl" data-i18n="set.theme"></div>
+        <div class="seg" data-key="theme"><button data-v="auto" data-i18n="set.auto"></button><button data-v="light" data-i18n="set.light"></button><button data-v="dark" data-i18n="set.dark"></button></div>
+      </div>
+      <div class="srow">
+        <div class="sl"><span data-i18n="set.language"></span><small data-i18n="set.languageHint"></small></div>
+        <!-- 语言名用各自的语言写，不翻译：看不懂当前界面的人也能认出自己的语言 -->
+        <div class="seg" data-key="language"><button data-v="auto" data-i18n="set.auto"></button><button data-v="en" lang="en">English</button><button data-v="zh-CN" lang="zh-CN">简体中文</button></div>
       </div>
     </div>
 
     <div class="sgroup" id="set-keys">
-      <h3>快捷键</h3>
+      <h3 data-i18n="set.gKeys"></h3>
       <div class="srow">
-        <div class="sl">双击 <kbd>⌥</kbd> 进入批注模式<small>不用按着 ⌥，点元素就能写；再双击或按 Esc 退出</small></div>
+        <div class="sl"><span data-i18n-html="set.doubleAltHtml"></span><small data-i18n="set.doubleAltHint"></small></div>
         <label class="switch"><input type="checkbox" data-key="doubleAlt"><span></span></label>
       </div>
       <div class="srow col keys">
-        <div class="sl">全部快捷键</div>
+        <div class="sl" data-i18n="set.allKeys"></div>
         <div class="krows">
-          <div class="krow"><span><kbd>⌥</kbd> 按住移动鼠标</span><em>高亮元素</em></div>
-          <div class="krow"><span><kbd>⌥</kbd> + 点击</span><em>写修改意见</em></div>
-          <div class="krow"><span><kbd>⌥</kbd><kbd>↑</kbd> <kbd>⌥</kbd><kbd>↓</kbd></span><em>换到外层 / 内层</em></div>
-          <div class="krow"><span>双击 <kbd>⌥</kbd></span><em>进入 / 退出批注模式</em></div>
-          <div class="krow"><span><kbd>Enter</kbd></span><em>保存意见</em></div>
-          <div class="krow"><span><kbd>Shift</kbd><kbd>Enter</kbd></span><em>换行</em></div>
-          <div class="krow"><span><kbd>Esc</kbd></span><em>关闭批注框，再按退出批注模式</em></div>
+          <div class="krow"><span data-i18n-html="key.holdHtml"></span><em data-i18n="key.hold"></em></div>
+          <div class="krow"><span data-i18n-html="key.clickHtml"></span><em data-i18n="key.click"></em></div>
+          <div class="krow"><span><kbd>⌥</kbd><kbd>↑</kbd> <kbd>⌥</kbd><kbd>↓</kbd></span><em data-i18n="key.level"></em></div>
+          <div class="krow"><span data-i18n-html="key.doubleHtml"></span><em data-i18n="key.double"></em></div>
+          <div class="krow"><span><kbd>Enter</kbd></span><em data-i18n="key.enter"></em></div>
+          <div class="krow"><span><kbd>Shift</kbd><kbd>Enter</kbd></span><em data-i18n="key.newline"></em></div>
+          <div class="krow"><span><kbd>Esc</kbd></span><em data-i18n="key.esc"></em></div>
         </div>
       </div>
     </div>
 
     <div class="sgroup" id="set-sites">
-      <h3>自动启用的网站</h3>
+      <h3 data-i18n="set.gSites"></h3>
       <div class="srow col">
-        <div class="sl">本地页面始终启用</div>
-        <div class="tags"><span>localhost</span><span>127.0.0.1</span><span>*.local</span><span>*.test</span><span>本地 HTML 文件</span></div>
+        <div class="sl" data-i18n="set.localAlways"></div>
+        <div class="tags"><span>localhost</span><span>127.0.0.1</span><span>*.local</span><span>*.test</span><span data-i18n="set.localFiles"></span></div>
       </div>
       <div class="srow col">
-        <div class="sl">另外这些网站<small>每行一个域名，<code>*.</code> 开头表示所有子域名。没列出的网站，点工具栏的 Redline 图标临时启用</small></div>
+        <div class="sl"><span data-i18n="set.sites"></span><small data-i18n-html="set.sitesHintHtml"></small></div>
         <textarea data-key="sites" rows="3" placeholder="*.edgeone.dev&#10;staging.example.com"></textarea>
       </div>
     </div>
 
     <div class="sgroup" id="set-sheet">
-      <h3>修改意见格式</h3>
+      <h3 data-i18n="set.gSheet"></h3>
       <div class="srow col">
-        <div class="sl">开头的话<small>放在最前面，告诉 AI 怎么处理；留空则不加</small></div>
+        <div class="sl"><span data-i18n="set.preamble"></span><small data-i18n="set.preambleHint"></small></div>
         <textarea data-key="preamble" rows="3"></textarea>
-        <button class="link reset-preamble">恢复默认</button>
+        <button class="link reset-preamble" data-i18n="set.resetPreamble"></button>
       </div>
       <div class="srow col">
-        <div class="sl">每处附带<small>AI 靠「源码位置」找到要改的文件，其余几项帮它认准是哪个元素。想看实际效果，点批注列表底部的「预览」</small></div>
+        <div class="sl"><span data-i18n="set.fields"></span><small data-i18n="set.fieldsHint"></small></div>
         <div class="chips" data-key="fields"></div>
       </div>
     </div>
 
     <div class="sgroup" id="set-storage">
-      <h3>截图与存储</h3>
+      <h3 data-i18n="set.gStorage"></h3>
       <div class="srow col saved" hidden>
-        <div class="sl">保存位置<small>本地助手把截图和复制过的修改意见存在这里，AI 按修改意见里的路径直接读取</small></div>
+        <div class="sl"><span data-i18n="set.savedAt"></span><small data-i18n="set.savedAtHint"></small></div>
         <div class="path"></div>
       </div>
       <div class="srow">
-        <div class="sl">截图格式<small>WebP 看不出差别，体积约为 PNG 的四分之一</small></div>
+        <div class="sl"><span data-i18n="set.format"></span><small data-i18n="set.formatHint"></small></div>
         <div class="seg" data-key="shotFormat"><button data-v="webp">WebP</button><button data-v="png">PNG</button></div>
       </div>
       <div class="srow">
-        <div class="sl">截图留白<small>元素四周多截的范围</small></div>
-        <div class="seg" data-key="shotPadding"><button data-v="24">紧凑</button><button data-v="48">标准</button><button data-v="96">宽松</button></div>
+        <div class="sl"><span data-i18n="set.padding"></span><small data-i18n="set.paddingHint"></small></div>
+        <div class="seg" data-key="shotPadding"><button data-v="24" data-i18n="set.tight"></button><button data-v="48" data-i18n="set.standard"></button><button data-v="96" data-i18n="set.wide"></button></div>
       </div>
       <div class="srow">
-        <div class="sl">截图保留</div>
-        <div class="seg host-seg" data-key="shotDays"><button data-v="3">3 天</button><button data-v="7">7 天</button><button data-v="14">14 天</button><button data-v="30">30 天</button></div>
+        <div class="sl" data-i18n="set.shotDays"></div>
+        <div class="seg host-seg days" data-key="shotDays"><button data-v="3"></button><button data-v="7"></button><button data-v="14"></button><button data-v="30"></button></div>
       </div>
       <div class="srow">
-        <div class="sl">修改意见保留<small>可在「历史」里找回</small></div>
-        <div class="seg host-seg" data-key="roundDays"><button data-v="30">30 天</button><button data-v="90">90 天</button><button data-v="180">180 天</button><button data-v="365">1 年</button></div>
+        <div class="sl"><span data-i18n="set.roundDays"></span><small data-i18n="set.roundDaysHint"></small></div>
+        <div class="seg host-seg days" data-key="roundDays"><button data-v="30"></button><button data-v="90"></button><button data-v="180"></button><button data-v="365" data-i18n="oneYear"></button></div>
       </div>
     </div>
 
     <div class="sgroup about" id="set-about">
-      <h3>关于</h3>
+      <h3 data-i18n="set.gAbout"></h3>
       <div class="srow"><div class="sl">Redline</div><span class="val ver2"></span></div>
-      <div class="srow"><div class="sl">本地助手</div><span class="val hver"></span></div>
+      <div class="srow"><div class="sl" data-i18n="set.helperName"></div><span class="val hver"></span></div>
     </div>
   </section>
 </main>
 
 <footer>
   <div class="row" data-for="round">
-    <button class="clear danger">清空</button>
+    <button class="clear danger"></button>
     <span class="grow"></span>
-    <button class="preview">预览</button>
-    <button class="copy primary">复制给 AI</button>
+    <button class="preview" data-i18n="preview"></button>
+    <button class="copy primary" data-i18n="copyForAI"></button>
   </div>
   <div class="row" data-for="preview" hidden>
     <span class="grow"></span>
-    <button class="copy primary">复制给 AI</button>
+    <button class="copy primary" data-i18n="copyForAI"></button>
   </div>
   <div class="row" data-for="history" hidden>
-    <button class="clear-history danger" hidden>清空历史</button>
+    <button class="clear-history danger" data-i18n="side.clearHistory" hidden></button>
     <span class="grow"></span>
   </div>
   <div class="row" data-for="round-detail" hidden>
     <span class="grow"></span>
-    <button class="copy-history primary">再复制一次</button>
+    <button class="copy-history primary" data-i18n="side.copyAgain"></button>
   </div>
-  <div class="mode"><button class="to-float" title="关闭侧边栏，回到页面上的浮窗">改用页面浮窗</button></div>
+  <div class="mode"><button class="to-float" data-i18n="side.toFloat" data-i18n-title="side.toFloatTitle"></button></div>
 </footer>
 
 <div class="toast" role="status" hidden><i></i><span></span></div>
+<script src="locales/en.js"></script>
+<script src="locales/zh-CN.js"></script>
+<script src="i18n.js"></script>
 <script src="sheet.js"></script>
 <script src="panel.js"></script>
 <script src="settings.js"></script>

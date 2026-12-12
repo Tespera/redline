@@ -1,6 +1,6 @@
 {
   "name": "redline",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Point-and-click UI feedback for AI coding agents: annotate any web page and copy one feedback sheet with source file:line, component tree, styles and screenshots.",
   "keywords": [
     "chrome-extension",

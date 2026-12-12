@@ -1,0 +1,6 @@
+{
+  "name": { "message": "Redline · UI 批注" },
+  "short_name": { "message": "Redline" },
+  "description": { "message": "在任意网页类设计稿上按住 ⌥ 圈选元素、逐处写修改意见，一键复制带代码位置和截图的完整内容给 AI。" },
+  "action_title": { "message": "Redline：本地页面自动启用，在其他网站点这里启用" }
+}

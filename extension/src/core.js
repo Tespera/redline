@@ -6,6 +6,9 @@
 // 每处一句话，可连续标多处（可跨标签页、跨路由），最后「复制给 AI」得到一份 Markdown。
 (() => {
   if (window.__redline) return;
+  const I18N = window.__redlineI18n;
+  const { t } = I18N;
+  I18N.use('auto', navigator.language); // 隔离层推来浏览器界面语言和设置之前，先按页面看到的语言显示
   const HINT_KEY = 'redline:hinted';
   const LOGO = '<svg width="16" height="16" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128"> <defs><linearGradient id="redline-bg" x1="0" y1="0" x2="1" y2="1"> <stop offset="0" stop-color="#f05a3c"/><stop offset="1" stop-color="#cf2f1b"/></linearGradient></defs> <rect x="4" y="4" width="120" height="120" rx="28" fill="url(#redline-bg)"/> <path d="M77.21 39.28 A33 33 0 1 0 91.01 57.98" fill="none" stroke="#fff" stroke-width="17" stroke-linecap="round"/> <circle cx="106.53" cy="42.33" r="11.5" fill="#fff"/> </svg>';
   const SIDE_ICON = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M15 3v18"/></svg>';
@@ -21,7 +24,7 @@
     if (d.__redline === 'res' && pending.has(d.id)) {
       const { resolve, reject } = pending.get(d.id);
       pending.delete(d.id);
-      d.ok ? resolve(d.result) : reject(new Error(d.error));
+      d.ok ? resolve(d.result) : reject(new Error(d.code ? t(d.code) : d.error));
     } else if (d.__redline === 'cmd') {
       if (d.cmd === 'bridge-ready' && !bridgeReady) {
         bridgeReady = true;
@@ -42,7 +45,7 @@
       pending.set(id, { resolve, reject });
       window.postMessage({ __redline: 'req', id, type, payload }, '*');
       setTimeout(() => {
-        if (pending.has(id)) { pending.delete(id); reject(new Error('操作超时，请重试')); }
+        if (pending.has(id)) { pending.delete(id); reject(new Error(t('timeout'))); }
       }, timeout);
     });
   };
@@ -59,6 +62,7 @@
   let pop = null; // { mode: 'new'|'edit', el, item?, trail: Element[] }
   let panelOpen = false;
   let confirmClear = false;
+  let exporting = false;
 
   function applyState(s) {
     round = s.round;
@@ -66,6 +70,7 @@
     host = s.host;
     sideOpen = s.sideOpen;
     settings = window.__redlineSheet.withDefaults(s.settings);
+    if (I18N.use(settings.language, s.uiLang)) localizeUi();
     applyTheme();
     for (const id of [...elOf.keys()]) if (!items.some((x) => x.id === id)) elOf.delete(id);
     if (pop?.mode === 'edit' && !items.some((x) => x.id === pop.item.id)) closePop();
@@ -104,20 +109,22 @@
   }
   function styleDigest(el) {
     const cs = getComputedStyle(el);
+    // 存成 [项, 值] 列表，复制时再按当前语言拼成一行（见 sheet.js 的 stylesText）
     const out = [];
-    out.push(`字体 ${cs.fontSize}/${cs.lineHeight} ${cs.fontWeight}`);
-    out.push(`文字色 ${cs.color}`);
-    if (!/rgba\(0, 0, 0, 0\)|transparent/.test(cs.backgroundColor)) out.push(`背景 ${cs.backgroundColor}`);
+    out.push(['font', `${cs.fontSize}/${cs.lineHeight} ${cs.fontWeight}`]);
+    out.push(['color', cs.color]);
+    if (!/rgba\(0, 0, 0, 0\)|transparent/.test(cs.backgroundColor)) out.push(['bg', cs.backgroundColor]);
     const box = (p) => [cs[p + 'Top'], cs[p + 'Right'], cs[p + 'Bottom'], cs[p + 'Left']].join(' ');
-    if (box('padding') !== '0px 0px 0px 0px') out.push(`内边距 ${box('padding')}`);
-    if (box('margin') !== '0px 0px 0px 0px') out.push(`外边距 ${box('margin')}`);
-    if (cs.borderRadius !== '0px') out.push(`圆角 ${cs.borderRadius}`);
-    if (/flex|grid/.test(cs.display)) out.push(`${cs.display} 间距 ${cs.gap}`);
-    return out.join(' · ');
+    if (box('padding') !== '0px 0px 0px 0px') out.push(['padding', box('padding')]);
+    if (box('margin') !== '0px 0px 0px 0px') out.push(['margin', box('margin')]);
+    if (cs.borderRadius !== '0px') out.push(['radius', cs.borderRadius]);
+    if (/flex|grid/.test(cs.display)) out.push(['gap', cs.gap, cs.display]);
+    return out;
   }
 
   // ───────────────────────── 源码定位 ─────────────────────────
   // 按可靠程度依次尝试：显式标记属性 → React → Vue → Svelte → 静态页面本身。
+  // kind 存代号，显示时按语言翻译：attr、React、react-unmapped、Vue、Svelte、html、none。
   const LOC_ATTRS = ['data-insp-path', 'data-v-inspector', 'data-source-loc', 'data-source', 'data-loc', 'data-locator'];
 
   function reactFiber(el) {
@@ -176,7 +183,7 @@
     for (let e = el; e && e !== document.documentElement; e = e.parentElement) {
       for (const a of LOC_ATTRS) {
         const v = e.getAttribute?.(a);
-        if (v) return { kind: '定位标记', file: v, exact: e === el };
+        if (v) return { kind: 'attr', file: v, exact: e === el };
       }
     }
     const fiber = reactFiber(el);
@@ -191,7 +198,7 @@
           for (const fr of userFrames(stack)) {
             const pos = await mapPosition(fr.url, fr.line, fr.column).catch(() => null);
             if (pos && !/node_modules/.test(pos.file)) return { kind: 'React', ...pos };
-            if (!pos) return { kind: 'React，未还原到源文件', file: projectPath(new URL(fr.url).pathname), line: fr.line, column: fr.column };
+            if (!pos) return { kind: 'react-unmapped', file: projectPath(new URL(fr.url).pathname), line: fr.line, column: fr.column };
           }
         }
       }
@@ -214,7 +221,7 @@
     // 以 / 结尾的地址，服务器实际返回的是目录下的 index.html
     let file = location.protocol === 'file:' ? decodeURIComponent(location.pathname) : decodeURIComponent(location.pathname).replace(/^\//, '');
     if (!file || file.endsWith('/')) file += 'index.html';
-    const out = { kind: '页面 HTML', file };
+    const out = { kind: 'html', file };
     try {
       const html = await (await fetch(location.href, { cache: 'no-store' })).text();
       const open = el.outerHTML.slice(0, el.outerHTML.indexOf('>') + 1);
@@ -320,12 +327,16 @@
       --btn: rgba(255,255,255,.10); --btn-hover: rgba(255,255,255,.17); --danger: #ff8a73;
       --shadow: 0 0 0 1px rgba(255,255,255,.08) inset, 0 12px 32px rgba(0,0,0,.36); --scrim: rgba(0,0,0,.4);
       --marker-ring: #fff;
+      --toast-bg: #313136; --toast-fg: #f5f5f4; --toast-ok: #3ecf8e; --toast-error: #ff7a63;
+      --toast-shadow: 0 12px 32px -8px rgba(0,0,0,.6), 0 3px 10px -3px rgba(0,0,0,.45);
     }
     .theme.light {
       --surface: rgba(255,255,255,.98); --fg: #1c1b1a; --fg-2: rgba(28,27,26,.62); --fg-3: rgba(28,27,26,.45);
       --line: rgba(28,27,26,.08); --field: #f6f5f3; --field-line: rgba(28,27,26,.14);
       --btn: rgba(28,27,26,.06); --btn-hover: rgba(28,27,26,.11); --danger: #c8341f;
       --shadow: 0 0 0 1px rgba(28,27,26,.08), 0 12px 32px rgba(28,27,26,.16); --scrim: rgba(28,27,26,.18);
+      --toast-bg: #1f1e1d; --toast-fg: #fafaf9;
+      --toast-shadow: 0 12px 32px -10px rgba(28,27,26,.5), 0 3px 10px -4px rgba(28,27,26,.3);
     }
     * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Segoe UI", sans-serif; }
     .hl { position: fixed; display: none; border: 2px solid var(--accent); background: var(--accent-soft); border-radius: 2px; pointer-events: none; }
@@ -379,7 +390,17 @@
     .icon { width: 28px; padding: 0; flex: none; display: inline-flex; align-items: center; justify-content: center; color: var(--fg-2); }
     .hostTip { padding: 8px 12px; border-top: 1px solid var(--line); color: var(--fg-2); font-size: 11.5px; line-height: 17px; }
     .hostTip a { color: var(--accent); cursor: pointer; text-decoration: none; margin-left: 4px; }
-    .toast { position: fixed; left: 50%; top: 16px; transform: translateX(-50%); max-width: 80vw; padding: 9px 14px; border-radius: 8px; background: var(--surface); color: var(--fg); font-size: 13px; line-height: 19px; box-shadow: var(--shadow); display: none; word-break: break-all; white-space: pre-line; }
+    /* 提示：顶部居中的深色胶囊，和侧边栏同一套样式；靠底色和投影浮起来，不描边。圆角 20px：单行时就是胶囊，长提示折行时是圆角矩形 */
+    .toast { position: fixed; left: 50%; top: 16px; transform: translateX(-50%); display: none; align-items: center; gap: 8px; width: max-content; max-width: min(560px, 86vw); padding: 9px 18px; border-radius: 20px; background: var(--toast-bg); color: var(--toast-fg); font-size: 13px; font-weight: 500; line-height: 19px; box-shadow: var(--toast-shadow); word-break: break-word; }
+    .toast.show { display: flex; animation: toast-in .18s cubic-bezier(.2, .8, .3, 1); }
+    .toast.out { opacity: 0; transform: translate(-50%, -6px); transition: opacity .16s, transform .16s; }
+    .toast.has-icon { padding-left: 12px; }
+    .toast i { display: contents; }
+    .toast svg { flex: none; }
+    .toast[data-tone=ok] svg { color: var(--toast-ok); }
+    .toast[data-tone=error] svg { color: var(--toast-error); }
+    @keyframes toast-in { from { opacity: 0; transform: translate(-50%, -8px) scale(.97); } }
+    @media (prefers-reduced-motion: reduce) { .toast.show { animation: none; } .toast.out { transition: none; } }
     .modal { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; background: var(--scrim); pointer-events: auto; }
     .modal.show { display: flex; }
     .modal .box { width: min(720px, 90vw); padding: 14px; border-radius: 8px; background: var(--surface); color: var(--fg); box-shadow: var(--shadow); }
@@ -390,27 +411,27 @@
   <div class="markers"></div>
   <div class="pop" hidden>
     <div class="meta"></div><div class="src"></div>
-    <textarea placeholder="这里要怎么改？"></textarea>
+    <textarea data-i18n-placeholder="pop.placeholder"></textarea>
     <div class="row">
-      <button class="up" title="选中外面一层（⌥↑）">↑ 外层</button>
-      <button class="down" title="回到里面一层（⌥↓）">↓ 内层</button>
+      <button class="up" data-i18n="pop.up" data-i18n-title="pop.upTitle"></button>
+      <button class="down" data-i18n="pop.down" data-i18n-title="pop.downTitle"></button>
       <span class="grow"></span>
-      <button class="del danger" hidden>删除</button>
-      <button class="cancel">取消</button>
-      <button class="ok primary">保存</button>
+      <button class="del danger" data-i18n="delete" hidden></button>
+      <button class="cancel" data-i18n="cancel"></button>
+      <button class="ok primary" data-i18n="save"></button>
     </div>
-    <div class="tip" style="margin-top:8px">Enter 保存 · Shift+Enter 换行 · Esc 取消</div>
+    <div class="tip" style="margin-top:8px" data-i18n="pop.keys"></div>
   </div>
   <div class="panel">
-    <div class="head"><div class="title">${LOGO}Redline<span></span></div><button class="side icon" title="在侧边栏中打开：可看缩略图、调整顺序、查看以往各轮">${SIDE_ICON}</button><button class="copy primary">复制给 AI</button></div>
+    <div class="head"><div class="title">${LOGO}Redline<span></span></div><button class="side icon" data-i18n-title="float.sideTitle">${SIDE_ICON}</button><button class="copy primary"></button></div>
     <div class="body"><div class="list"></div><div class="hostTip" hidden></div>
-      <div class="foot"><span class="tip grow">按住 <kbd>⌥</kbd> 选择元素，<kbd>⌥</kbd>+点击写修改意见</span><button class="clear danger">清空</button></div>
+      <div class="foot"><span class="tip grow" data-i18n-html="float.footHtml"></span><button class="clear danger"></button></div>
     </div>
   </div>
-  <div class="modal"><div class="box"><div class="row"><b class="grow">没能自动复制，请手动复制下面的内容</b><button class="mcopy primary">复制</button><button class="mclose">关闭</button></div><textarea readonly></textarea></div></div>
+  <div class="modal"><div class="box"><div class="row"><b class="grow" data-i18n="modal.title"></b><button class="mcopy primary" data-i18n="copy"></button><button class="mclose" data-i18n="close"></button></div><textarea readonly></textarea></div></div>
   <div class="flash"></div>
-  <div class="modebar" hidden><span class="dot"></span><b>批注模式</b><span class="tip">点击元素写修改意见 · <kbd>↑</kbd><kbd>↓</kbd> 切换层级 · 双击 <kbd>⌥</kbd> 或 <kbd>Esc</kbd> 退出</span><button class="exit">退出</button></div>
-  <div class="toast"></div>
+  <div class="modebar" hidden><span class="dot"></span><b data-i18n="mode.title"></b><span class="tip" data-i18n-html="mode.tipHtml"></span><button class="exit" data-i18n="mode.exit"></button></div>
+  <div class="toast" role="status"><i></i><span></span></div>
   </div>`;
   const $ = (s) => root.querySelector(s);
   const modeBar = $('.modebar');
@@ -424,12 +445,30 @@
   // 批注层自己的按键不要冒泡给页面（页面可能有全局快捷键）。
   for (const t of ['keydown', 'keyup', 'keypress']) hostEl.addEventListener(t, (e) => e.stopPropagation());
 
+  // 与侧边栏 panel.js 的 toast 同一套：tone 为 ok（成功）/ error（失败）时带图标，不传就是普通提示
+  const TOAST_ICON = {
+    ok: '<svg width="18" height="18" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="currentColor"/><path d="m8 12.5 2.6 2.5L16 9.5" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    error: '<svg width="18" height="18" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="currentColor"/><path d="M12 7.5v5.5" stroke="#fff" stroke-width="2.2" stroke-linecap="round"/><circle cx="12" cy="16.6" r="1.3" fill="#fff"/></svg>',
+  };
   let toastTimer;
-  function toast(msg, ms = 2600) {
-    toastEl.textContent = msg;
-    toastEl.style.display = 'block';
+  function toast(msg, { ms = 2600, tone = '' } = {}) {
+    toastEl.dataset.tone = tone;
+    toastEl.classList.toggle('has-icon', !!TOAST_ICON[tone]);
+    toastEl.querySelector('i').innerHTML = TOAST_ICON[tone] || '';
+    toastEl.querySelector('span').textContent = msg;
+    toastEl.classList.remove('show', 'out');
+    void toastEl.offsetWidth; // 连续提示时重新播放进场动画
+    toastEl.classList.add('show');
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => { toastEl.style.display = 'none'; }, ms);
+    toastTimer = setTimeout(() => {
+      toastEl.classList.add('out');
+      toastTimer = setTimeout(() => toastEl.classList.remove('show', 'out'), 160);
+    }, ms);
+  }
+  // 静态文字按当前语言填进去；语言切换时（设置里改了、或浏览器界面语言推过来）再填一次并重画
+  function localizeUi() {
+    I18N.localize(root);
+    if (pop) renderPop();
   }
 
   function drawBox(el, selected) {
@@ -439,7 +478,7 @@
     hl.classList.toggle('sel', !!selected);
     if (selected) { label.style.display = 'none'; return; }
     const comp = componentChain(el, 1)[0];
-    label.textContent = `${comp ? comp + ' · ' : ''}${shortTag(el)} · ${Math.round(r.width)}×${Math.round(r.height)}${hoverDepth ? ` · 向外 ${hoverDepth} 层` : ''}`;
+    label.textContent = `${comp ? comp + ' · ' : ''}${shortTag(el)} · ${Math.round(r.width)}×${Math.round(r.height)}${hoverDepth ? ` · ${t('depth', { n: hoverDepth })}` : ''}`;
     label.style.display = 'block';
     const top = r.top >= 24 ? r.top - 24 : Math.min(r.bottom + 4, innerHeight - 24);
     Object.assign(label.style, { left: Math.max(0, Math.min(r.left, innerWidth - label.offsetWidth)) + 'px', top: top + 'px' });
@@ -514,7 +553,7 @@
       if (sessionStorage.getItem(HINT_KEY)) return;
       sessionStorage.setItem(HINT_KEY, '1');
     } catch {}
-    toast('Redline：按住 ⌥ 移动鼠标选择元素，⌥+点击写修改意见；⌥↑ ⌥↓ 切换层级。双击 ⌥ 进入批注模式，不用一直按着', 5200);
+    toast(t('firstHint'), { ms: 5200 });
   }
 
   // ───────────────────────── 批注模式 ─────────────────────────
@@ -559,11 +598,16 @@
     b.textContent = `${comp ? comp + ' · ' : ''}${shortTag(el)}`;
     popEl.querySelector('.meta').append(b, ` · ${Math.round(r.width)}×${Math.round(r.height)}${text ? ` · “${text.slice(0, 24)}”` : ''}`);
     const srcEl = popEl.querySelector('.src');
-    if (pop.mode === 'edit') srcEl.textContent = fmtSource(pop.item.source) || '';
+    if (pop.mode === 'edit') { srcEl.textContent = fmtSource(pop.item.source) || ''; srcEl.dataset.state = 'done'; }
     else {
       const seq = ++popSeq;
-      srcEl.textContent = '正在查找代码位置…';
-      resolveSource(el).then((s) => { if (seq === popSeq) srcEl.textContent = fmtSource(s) || '没找到对应的代码位置'; });
+      srcEl.textContent = t('pop.finding');
+      srcEl.dataset.state = 'finding';
+      resolveSource(el).then((s) => {
+        if (seq !== popSeq) return;
+        srcEl.textContent = fmtSource(s) || t('pop.noSource');
+        srcEl.dataset.state = 'done';
+      });
     }
     popEl.querySelector('.down').disabled = !pop.trail.length && !el.firstElementChild;
     // 放在元素下方，放不下就放上方；左右夹在视口内
@@ -606,11 +650,11 @@
 
   async function commitPop() {
     const note = noteInput.value.trim();
-    if (!note) { noteInput.focus(); toast('先写一句这里要怎么改'); return; }
+    if (!note) { noteInput.focus(); toast(t('pop.empty')); return; }
     if (pop.mode === 'edit') {
       const id = pop.item.id;
       closePop();
-      call('patchItem', { id, patch: { note } }).catch((err) => toast('保存失败：' + err.message));
+      call('patchItem', { id, patch: { note } }).catch((err) => toast(t('saveFailed', { msg: err.message }), { tone: 'error' }));
       return;
     }
     const el = pop.el;
@@ -634,7 +678,7 @@
       await call('addItem', { item });
     } catch (err) {
       elOf.delete(item.id);
-      toast('这一处没能保存：' + err.message, 4000);
+      toast(t('pop.addFailed', { msg: err.message }), { ms: 4000, tone: 'error' });
       return;
     }
     // 没装本地助手时截图进不了修改意见；浮窗收起时看不到里面的提示，所以每个标签页提醒一次。
@@ -642,13 +686,13 @@
       try {
         if (!sessionStorage.getItem('redline:host-warned')) {
           sessionStorage.setItem('redline:host-warned', '1');
-          toast('已记下这一处。截图需要安装 Redline 本地助手才能附上，安装方法见设置页', 5000);
+          toast(t('host.warnOnce'), { ms: 5000 });
         }
       } catch {}
     }
     // 截图要在元素还在原位时拍，所以和源码定位同时进行；截图结果由后台直接写进这一处。
     await Promise.all([
-      resolveSource(el).catch(() => null).then((source) => call('patchItem', { id: item.id, patch: { source: source || { kind: '没找到', file: '' } } })),
+      resolveSource(el).catch(() => null).then((source) => call('patchItem', { id: item.id, patch: { source: source || { kind: 'none', file: '' } } })),
       takeShot(item.id, el).catch((err) => call('patchItem', { id: item.id, patch: { shot: { error: err.message } } })),
     ]).catch(() => {});
   }
@@ -704,27 +748,27 @@
     const count = items.length;
     panel.classList.toggle('show', !sideOpen && (count > 0 || panelOpen));
     panel.classList.toggle('open', panelOpen);
-    panel.querySelector('.title span').textContent = count ? `${count} 处` : '';
-    panel.querySelector('.copy').disabled = !count;
+    panel.querySelector('.title span').textContent = count ? t('count', { n: count }) : '';
+    const copyBtn = panel.querySelector('.copy');
+    copyBtn.disabled = !count || exporting;
+    if (!exporting) copyBtn.textContent = t('copyForAI');
     panel.classList.toggle('left', settings.floatCorner === 'left');
     const clearBtn = panel.querySelector('.clear');
-    if (!confirmClear) clearBtn.textContent = archived() ? '开始新一轮' : '清空';
+    clearBtn.textContent = confirmClear ? t('clearConfirm') : archived() ? t('newRound') : t('clear');
     clearBtn.hidden = !count;
     const tip = panel.querySelector('.hostTip');
-    tip.hidden = !host || host.ok;
-    if (host && !host.ok) {
-      tip.textContent = host.reason === 'missing'
-        ? '截图暂时附不上：需要先安装 Redline 本地助手。'
-        : '本地助手出了问题，截图暂时附不上：' + (host.message || '');
+    tip.hidden = !host || (host.ok && !host.outdated);
+    if (!tip.hidden) {
+      tip.textContent = host.ok ? t('host.tipOutdated') : host.reason === 'missing' ? t('host.tipMissing') : t('host.tipError', { msg: host.message || '' });
       const a = document.createElement('a');
-      a.textContent = '查看安装方法';
-      a.onclick = () => call('openSettings', { section: 'helper' }).catch(() => toast('没能打开侧边栏，点浏览器工具栏里的 Redline 图标试试', 4000));
+      a.textContent = t('host.howTo');
+      a.onclick = () => call('openSettings', { section: 'helper' }).catch(() => toast(t('openSideFailed'), { ms: 4000, tone: 'error' }));
       tip.append(a);
     }
     const list = panel.querySelector('.list');
     list.textContent = '';
     if (!count) {
-      list.innerHTML = '<div class="empty">按住 <kbd>⌥</kbd> 移动鼠标选择元素，<kbd>⌥</kbd>+点击写一句修改意见；<kbd>⌥↑</kbd> <kbd>⌥↓</kbd> 切换到外层或内层。<br>可以跨页面、跨标签页连续标多处，最后点「复制给 AI」。</div>';
+      list.innerHTML = `<div class="empty">${t('float.emptyHtml')}</div>`;
     }
     items.forEach((it, i) => {
       const row = document.createElement('div');
@@ -737,11 +781,11 @@
       row.onclick = async () => {
         if (!atHere) {
           const r = await call('focusItem', { id: it.id }).catch((err) => ({ found: false, reason: err.message }));
-          if (!r.found) toast(r.reason || '没找到这一处', 3200);
+          if (!r.found) toast(r.reason || t('itemNotFound'), { ms: 3200, tone: 'error' });
           return;
         }
         const el = elementFor(it);
-        if (!el) { toast('页面上没找到这个元素，可能已被改动，或者还没显示出来', 3200); return; }
+        if (!el) { toast(t('elementMissingHint'), { ms: 3200, tone: 'error' }); return; }
         el.scrollIntoView({ block: 'center', behavior: 'smooth' });
         setTimeout(() => openPop({ mode: 'edit', el, item: it }), 350);
       };
@@ -790,12 +834,12 @@
   let flashEl = null, flashTimer;
   async function focusItem(id) {
     const it = items.find((x) => x.id === id);
-    if (!it) return { found: false, reason: '这一处已删除' };
+    if (!it) return { found: false, reason: t('itemDeleted') };
     let el = null;
     for (let i = 0; i < 15 && !(el = elementFor(it)); i++) await new Promise((r) => setTimeout(r, 200));
     if (!el) {
-      toast('页面上没找到第 ' + (items.indexOf(it) + 1) + ' 处的元素，可能已被改动，或者要先操作到那个状态', 4000);
-      return { found: false, reason: '页面上没找到这个元素' };
+      toast(t('elementMissingN', { n: items.indexOf(it) + 1 }), { ms: 4000, tone: 'error' });
+      return { found: false, reason: t('elementMissing') };
     }
     el.scrollIntoView({ block: 'center', behavior: 'smooth' });
     await new Promise((r) => setTimeout(r, 400));
@@ -836,38 +880,40 @@
   modeBar.querySelector('.exit').onclick = () => setAnnotating(false);
   panel.querySelector('.title').onclick = togglePanel;
   panel.querySelector('.side').onclick = () => {
-    call('openSide').catch(() => toast('没能打开侧边栏，点浏览器工具栏里的 Redline 图标试试', 4000));
+    call('openSide').catch(() => toast(t('openSideFailed'), { ms: 4000, tone: 'error' }));
   };
 
   function removeItem(id) {
-    call('removeItem', { id }).catch((err) => toast('删除失败：' + err.message));
+    call('removeItem', { id }).catch((err) => toast(t('deleteFailed', { msg: err.message }), { tone: 'error' }));
   }
   panel.querySelector('.clear').onclick = (e) => {
     if (!archived() && !confirmClear) {
       confirmClear = true;
-      e.target.textContent = '再点一次清空';
+      render();
       setTimeout(() => { confirmClear = false; render(); }, 2500);
       return;
     }
     confirmClear = false;
-    call('newRound').catch((err) => toast('操作失败：' + err.message));
+    call('newRound').catch((err) => toast(t('opFailed', { msg: err.message }), { tone: 'error' }));
   };
 
   // ───────────────────────── 导出 ─────────────────────────
   async function exportSheet() {
     if (!items.length) return;
     const btn = panel.querySelector('.copy');
-    btn.disabled = true; btn.textContent = '正在生成…';
+    exporting = true;
+    btn.disabled = true; btn.textContent = t('generating');
     try {
       const { text, count } = await call('export');
       window.__redlineLastSheet = text;
       const copied = await navigator.clipboard.writeText(text).then(() => true, () => false);
-      if (copied) toast(`已复制 ${count} 处修改意见，粘贴给 AI 即可`);
+      if (copied) toast(t('copied', { n: count }), { tone: 'ok' });
       else showModal(text);
     } catch (err) {
-      toast('没能生成修改意见：' + err.message, 4000);
+      toast(t('exportFailed', { msg: err.message }), { ms: 4000, tone: 'error' });
     } finally {
-      btn.disabled = !items.length; btn.textContent = '复制给 AI';
+      exporting = false;
+      render();
     }
   }
   panel.querySelector('.copy').onclick = exportSheet;
@@ -884,12 +930,12 @@
     const ta = modal.querySelector('textarea');
     ta.select();
     const ok = await navigator.clipboard.writeText(ta.value).then(() => true, () => document.execCommand('copy'));
-    if (ok) { modal.classList.remove('show'); toast('已复制'); }
+    if (ok) { modal.classList.remove('show'); toast(t('copiedPlain'), { tone: 'ok' }); }
   };
 
   // 给自动化测试用的最小接口
   window.__redline = {
-    version: '0.2.0',
+    version: '0.3.0',
     items: () => JSON.parse(JSON.stringify(items)),
     round: () => JSON.parse(JSON.stringify(round)),
     resolveSource,
@@ -897,6 +943,7 @@
     togglePanel,
     annotating: () => annotating,
   };
+  localizeUi();
   applyTheme();
   render();
   try { if (sessionStorage.getItem(MODE_KEY)) setAnnotating(true); } catch {}

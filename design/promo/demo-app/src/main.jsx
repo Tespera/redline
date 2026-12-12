@@ -1,4 +1,4 @@
 import { createRoot } from 'react-dom/client';
-import { Pricing } from './Pricing.jsx';
+import { RecipePage } from './Recipe.jsx';
 
-createRoot(document.getElementById('root')).render(<Pricing />);
+createRoot(document.getElementById('root')).render(<RecipePage />);

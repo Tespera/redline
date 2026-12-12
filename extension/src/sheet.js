@@ -1,32 +1,32 @@
-// 修改意见、编号规则和设置默认值的唯一实现。页面层（core.js）、后台、侧边栏、设置页都加载这一份，
+// 修改意见、编号规则和设置默认值的唯一实现（依赖先加载的 i18n.js）。页面层（core.js）、后台、侧边栏、设置页都加载这一份，
 // 所以写成普通脚本挂在全局上，不用模块语法（页面环境的内容脚本不支持 import）。
 (() => {
   if (globalThis.__redlineSheet) return;
   const pad2 = (n) => String(n).padStart(2, '0');
 
-  const DEFAULT_PREAMBLE = '请按下面逐条修改。每处附有元素在代码里的位置和截图（红框是选中的元素），改完告诉我每处改了哪个文件。';
-  const FIELDS = [
-    ['source', '源码位置'],
-    ['components', '组件层级'],
-    ['selector', '元素选择器'],
-    ['size', '尺寸与位置'],
-    ['styles', '当前样式'],
-    ['shot', '截图'],
-  ];
+  const { t, has, LOCALES } = globalThis.__redlineI18n;
+
+  const FIELDS = ['source', 'components', 'selector', 'size', 'styles', 'shot'];
   const DEFAULT_SETTINGS = {
     theme: 'auto',          // auto | light | dark
+    language: 'auto',       // auto | en | zh-CN，见 i18n.js
     floatCorner: 'right',   // right | left
-    doubleAlt: true,        // 双击 ⌥ 打开或收起面板
+    doubleAlt: true,        // 双击 ⌥ 进入或退出批注模式
     sites: [],              // 除本地页面外，也自动启用的网站（主机名，可带 *.）
-    preamble: DEFAULT_PREAMBLE,
-    fields: Object.fromEntries(FIELDS.map(([k]) => [k, true])),
+    preamble: null,         // null = 用当前语言的默认开头；'' = 不加；其他 = 用户自己写的
+    fields: Object.fromEntries(FIELDS.map((k) => [k, true])),
     shotPadding: 48,
     shotFormat: 'webp',     // webp | png
   };
+  // 早先的版本把默认开头原样存进了设置，和任一语言的默认开头相同就当作没改过，切换语言时跟着变。
+  const isDefaultPreamble = (v) => Object.values(LOCALES).some((l) => l['sheet.preamble'] === v);
   function withDefaults(s) {
     s = s || {};
-    return { ...DEFAULT_SETTINGS, ...s, fields: { ...DEFAULT_SETTINGS.fields, ...s.fields } };
+    const out = { ...DEFAULT_SETTINGS, ...s, fields: { ...DEFAULT_SETTINGS.fields, ...s.fields } };
+    if (out.preamble == null || isDefaultPreamble(out.preamble)) out.preamble = null;
+    return out;
   }
+  const preambleOf = (s) => (s.preamble == null ? t('sheet.preamble') : s.preamble);
 
   const fmtSource = (s) => (s?.file ? `${s.file}${s.line ? ':' + s.line : ''}${s.line && s.column ? ':' + s.column : ''}` : '');
 
@@ -74,10 +74,19 @@
   // 每处的小标题只用来指认「是哪个元素」：组件名或标签 + 一小段文字。
   // 修改意见不放进标题：意见可能很长、分多行，放进标题会被截断或拆散，AI 也容易把它当成章节名而不是要求。
   function label(it) {
-    const t = it.target;
-    const name = t.components?.length ? t.components[t.components.length - 1] : t.tag;
-    const text = (t.text || '').length > 24 ? t.text.slice(0, 24) + '…' : t.text;
-    return `${name}${text ? `「${text}」` : ''}`;
+    const tg = it.target;
+    const name = tg.components?.length ? tg.components[tg.components.length - 1] : tg.tag;
+    const text = (tg.text || '').length > 24 ? tg.text.slice(0, 24) + '…' : tg.text;
+    return text ? t('sheet.label', { name, text }) : name;
+  }
+
+  // 源码定位的来源存的是代号（React、Vue、Svelte 原样显示），按当前语言显示；早先存的中文说明原样输出。
+  const kindLabel = (kind) => (has('kind.' + kind) ? t('kind.' + kind) : kind);
+
+  // 当前样式存成 [项, 值] 列表，按当前语言拼；早先存的是拼好的中文字符串，原样输出。
+  function stylesText(styles) {
+    if (!Array.isArray(styles)) return styles || '';
+    return styles.map(([k, v, display]) => (k === 'gap' ? t('style.gap', { display, v }) : `${t('style.' + k)} ${v}`)).join(' · ');
   }
 
   // opts.shotNote：没有截图文件时「截图」一行怎么写（如本地助手未安装）。
@@ -85,33 +94,36 @@
     const s = withDefaults(opts.settings);
     const f = s.fields;
     const now = opts.now || new Date();
+    const c = t('sheet.colon');
+    const field = (key, v) => `- ${t('sheet.' + key)}${c}${v}`;
     const lines = [];
-    lines.push(`# UI 修改意见（${items.length} 处）`, '');
-    if (s.preamble.trim()) lines.push(s.preamble.trim(), '');
+    lines.push(t('sheet.title', { n: items.length }), '');
+    const preamble = preambleOf(s).trim();
+    if (preamble) lines.push(preamble, '');
     const vp = items[0].viewport;
-    const tzName = opts.timeZone ? `，${opts.timeZone}` : '';
-    lines.push(`- 时间：${fmtTime(now, opts.timeZone)}${tzName ? `（${opts.timeZone}）` : ''}`);
-    lines.push(`- 视口：${vp.width}×${vp.height}，像素比 ${vp.dpr}`, '');
+    lines.push(t('sheet.time', { time: fmtTime(now, opts.timeZone) }) + (opts.timeZone ? t('sheet.tz', { tz: opts.timeZone }) : ''));
+    lines.push(t('sheet.viewport', { w: vp.width, h: vp.height, dpr: vp.dpr }), '');
     const groups = pages(items);
     groups.forEach((g, gi) => {
-      lines.push(`## ${groups.length > 1 ? `页面 ${gi + 1}：` : '页面：'}${g.title || g.url}`, '', g.url, '');
+      const title = g.title || g.url;
+      lines.push(groups.length > 1 ? t('sheet.pageN', { n: gi + 1, title }) : t('sheet.page', { title }), '', g.url, '');
       const ctx = g.items[0].context;
-      if (ctx) lines.push(`页面上下文：${Object.entries(ctx).map(([k, v]) => `${k}=${typeof v === 'object' ? JSON.stringify(v) : v}`).join('，')}`, '');
+      if (ctx) lines.push(t('sheet.context', { v: Object.entries(ctx).map(([k, v]) => `${k}=${typeof v === 'object' ? JSON.stringify(v) : v}`).join(t('sheet.ctxSep')) }), '');
       for (const it of g.items) {
         const n = items.indexOf(it) + 1;
         lines.push(`### ${n}. ${label(it)}`, '');
         const note = it.note.trim().split('\n');
-        if (note.length === 1) lines.push(`**修改意见**：${note[0]}`, '');
-        else lines.push('**修改意见**：', '', ...note.map((l) => '> ' + l), '');
-        const t = it.target;
-        if (f.source && fmtSource(it.source)) lines.push(`- 源码：\`${fmtSource(it.source)}\`（${it.source.kind}）`);
-        if (f.components && t.components?.length) lines.push(`- 组件层级：${t.components.join(' › ')}`);
-        if (f.selector) lines.push(`- 元素：\`${t.selector}\``);
-        if (f.size) lines.push(`- 尺寸：${it.rect.width}×${it.rect.height}，位于页面 (${it.rect.x}, ${it.rect.y})`);
-        if (f.styles && it.styles) lines.push(`- 当前样式：${it.styles}`);
+        if (note.length === 1) lines.push(t('sheet.note') + note[0], '');
+        else lines.push(t('sheet.note').trimEnd(), '', ...note.map((l) => '> ' + l), '');
+        const tg = it.target;
+        if (f.source && fmtSource(it.source)) lines.push(field('source', `\`${fmtSource(it.source)}\`${t('sheet.paren', { v: kindLabel(it.source.kind) })}`));
+        if (f.components && tg.components?.length) lines.push(field('components', tg.components.join(' › ')));
+        if (f.selector) lines.push(field('element', `\`${tg.selector}\``));
+        if (f.size) lines.push(field('size', t('sheet.sizeValue', { w: it.rect.width, h: it.rect.height, x: it.rect.x, y: it.rect.y })));
+        if (f.styles && it.styles?.length) lines.push(field('styles', stylesText(it.styles)));
         if (f.shot) {
-          if (it.shot?.path) lines.push(`- 截图：${it.shot.path}`);
-          else if (opts.shotNote || it.shot?.error) lines.push(`- 截图：无（${opts.shotNote || it.shot.error}）`);
+          if (it.shot?.path) lines.push(field('shot', it.shot.path));
+          else if (opts.shotNote || it.shot?.error) lines.push(field('shot', t('sheet.shotNone', { why: opts.shotNote || it.shot.error })));
         }
         lines.push('');
       }
@@ -119,5 +131,15 @@
     return lines.join('\n').trimEnd() + '\n';
   }
 
-  globalThis.__redlineSheet = { build, fmtSource, fmtTime, roundId, groupByPage, pages, withDefaults, DEFAULT_SETTINGS, DEFAULT_PREAMBLE, FIELDS };
+  // 交给本地助手的摘要：历史列表直接读它，不用从 Markdown 里按某种语言的字样去认。
+  function summary(items) {
+    return {
+      count: items.length,
+      first: (items[0]?.note || '').trim().split('\n')[0],
+      pages: [...new Set(items.map((it) => it.page.url))],
+      shots: items.map((it) => it.shot?.path).filter(Boolean),
+    };
+  }
+
+  globalThis.__redlineSheet = { build, summary, fmtSource, fmtTime, roundId, groupByPage, pages, withDefaults, preambleOf, kindLabel, DEFAULT_SETTINGS, FIELDS };
 })();

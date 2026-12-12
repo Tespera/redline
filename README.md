@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/assets/banner.png" alt="Redline: click any element on a web page, write a note, and copy an AI-ready feedback sheet with source file:line, component tree, styles and screenshots" width="100%">
+  <img src="docs/assets/en/banner.png" alt="Redline: click any element on a web page, write a note, and copy an AI-ready feedback sheet with source file:line, component tree, styles and screenshots" width="100%">
 </p>
 
 <h1 align="center">Redline</h1>
@@ -12,7 +12,7 @@
 <p align="center">
   <a href="LICENSE"><img alt="MIT License" src="https://img.shields.io/badge/license-MIT-e8402a"></a>
   <img alt="Chrome Manifest V3" src="https://img.shields.io/badge/Chrome-Manifest%20V3-4285F4?logo=googlechrome&logoColor=white">
-  <img alt="Version 0.2.0" src="https://img.shields.io/badge/version-0.2.0-222">
+  <img alt="Version 0.3.0" src="https://img.shields.io/badge/version-0.3.0-222">
   <img alt="React, Vue, Svelte, HTML" src="https://img.shields.io/badge/works%20with-React%20·%20Vue%20·%20Svelte%20·%20HTML-222">
 </p>
 
@@ -22,7 +22,7 @@
 
 ---
 
-**Redline is a free, open-source Chrome extension for reviewing web UIs built with AI.** Instead of sending your agent a screenshot and "make the button smaller" and hoping it guesses which button, you hold <kbd>⌥ Option</kbd>, click the element, and type your note. Redline turns every note into a Markdown item carrying the element's **source location (`src/Pricing.jsx:22:25`)**, **component chain**, **current computed styles** and **a cropped screenshot**, then copies the whole round to your clipboard. Paste it into your agent and it edits the right file on the first try.
+**Redline is a free, open-source Chrome extension for reviewing web UIs built with AI.** Instead of sending your agent a screenshot and "make the button smaller" and hoping it guesses which button, you hold <kbd>⌥ Option</kbd>, click the element, and type your note. Redline turns every note into a Markdown item carrying the element's **source location (`src/Recipe.jsx:47:42`)**, **component chain**, **current computed styles** and **a cropped screenshot**, then copies the whole round to your clipboard. Paste it into your agent and it edits the right file on the first try.
 
 The name comes from design *redlines*: the marked-up mockups designers hand to engineers.
 
@@ -34,48 +34,49 @@ AI agents are good at changing code and bad at knowing *where* the thing you are
 
 1. **Pick.** Hold <kbd>⌥</kbd> and move the mouse: the element under the cursor is outlined and labelled with its component, tag and size. <kbd>⌥</kbd> + <kbd>↑</kbd> / <kbd>↓</kbd> walks out to the parent card or back in.
 2. **Note.** <kbd>⌥</kbd> + click opens a note box. Write the change, press <kbd>Enter</kbd>. A numbered marker stays on the page.
-3. **Copy for AI.** Click **复制给 AI** (Copy for AI). You get one Markdown feedback sheet for every note in this round, across pages and tabs. Paste it into Claude Code, Codex, Cursor or any chat.
+3. **Copy for AI.** Click **Copy for AI**. You get one Markdown feedback sheet for every note in this round, across pages and tabs. Paste it into Claude Code, Codex, Cursor or any chat.
 
 <p align="center">
-  <img src="docs/assets/annotate.png" alt="Redline in action on a React pricing page: numbered markers, an open note box on the selected button, and the floating panel listing every note with its source file and line" width="100%">
+  <img src="docs/assets/en/annotate.png" alt="Redline in action on a React recipe page: numbered markers, an open note box on the selected button, and the floating panel listing every note with its source file and line" width="100%">
 </p>
 
 ## What the agent receives
 
-A real sheet generated from the page above (screenshot paths shortened):
+A real sheet generated from the page above (first two notes; time and viewport lines omitted, screenshot paths shortened):
 
 ```markdown
-# UI 修改意见（4 处）
+# UI feedback (4 notes)
 
-请按下面逐条修改。每处附有元素在代码里的位置和截图（红框是选中的元素），改完告诉我每处改了哪个文件。
+Please make the changes below one by one. Each note comes with where the element lives in the code and a screenshot (the red box marks the selected element). When you are done, tell me which file you changed for each note.
 
-## 页面：Lumen — Pricing
+## Page: Lemon ricotta pancakes — Pantry
 
 http://localhost:5173/
 
-### 1. Pricing「Analytics your whole tea…」
+### 1. RecipeHeader "Lemon ricotta pancakes"
 
-**修改意见**：Headline is too loud. Drop to 44px and keep it on two lines.
+**Feedback**: Title is too heavy. Drop to 40px so it sits on two lines.
 
-- 源码：`src/Pricing.jsx:37:9`（React）
-- 组件层级：Pricing
-- 元素：`div#root > header > h1.headline`
-- 尺寸：760×117，位于页面 (340, 158)
-- 当前样式：字体 54px/58.32px 800 · 文字色 rgb(20, 22, 26) · 外边距 16px 340px 10px 340px
-- 截图：/Users/you/.redline/shots/2026-12-12/004857-mxj80c3zzy7b.webp
+- Source: `src/Recipe.jsx:48:7` (React)
+- Components: RecipePage › RecipeHeader
+- Element: `div#root > main.recipe > section.body > div.head > h1.headline`
+- Size: 372×110 at (672, 152) on the page
+- Current styles: font 52px/55.12px 800 · color rgb(29, 27, 24) · margin 14px 0px 12px 0px
+- Screenshot: /Users/you/.redline/shots/2026-12-12/163212-mxk5pd38fvtg.webp
 
-### 2. PlanCard「Most popular」
+### 2. RecipeHeader "Editor's pick"
 
-**修改意见**：Yellow badge fights the blue CTA. Use a subtle outline badge instead.
+**Feedback**: Yellow badge clashes with the green button. Use a soft outline badge.
 
-- 源码：`src/Pricing.jsx:22:25`（React）
-- 组件层级：Pricing › PlanCard
-- 元素：`div#root > section.plans > article.plan.pro:nth-of-type(2) > span.badge`
-- 当前样式：字体 12px/18.6px 700 · 文字色 rgb(20, 22, 26) · 背景 rgb(255, 207, 51) · 圆角 999px
-- 截图：/Users/you/.redline/shots/2026-12-12/004857-mxj80cb9dhfz.webp
+- Source: `src/Recipe.jsx:47:42` (React)
+- Components: RecipePage › RecipeHeader
+- Element: `main.recipe > section.body > div.head > div.crumb:nth-of-type(1) > span.badge`
+- Size: 96×25 at (796, 114) on the page
+- Current styles: font 12px/18.6px 700 · color rgb(29, 27, 24) · background rgb(255, 210, 63) · padding 3px 10px 3px 10px · radius 999px
+- Screenshot: /Users/you/.redline/shots/2026-12-12/163213-mxk5pddpk9f6.webp
 ```
 
-Section labels are in Chinese today (源码 = source, 组件层级 = component chain, 当前样式 = current styles, 截图 = screenshot). Your notes can be in any language, and agents read the sheet the same way.
+The sheet is written in the interface language, English or Simplified Chinese. Your notes can be in any language; agents read the sheet the same way.
 
 ## Features
 
@@ -85,10 +86,11 @@ Section labels are in Chinese today (源码 = source, 组件层级 = component c
 - **Annotation mode.** Double-tap <kbd>⌥</kbd> to annotate without holding the key: hover highlights, click writes a note, <kbd>Esc</kbd> exits.
 - **Side panel.** Thumbnails, jump back to any element (it scrolls and flashes), reorder by drag, edit or delete, preview the sheet before copying, and browse the history of past rounds.
 - **Safe on real pages.** <kbd>⌥</kbd> + click is swallowed, so annotating a link or a submit button never navigates, submits or downloads.
+- **English and Simplified Chinese.** The interface and the sheet follow your browser's language: Simplified Chinese on Chinese systems, English everywhere else. Pick one explicitly under Settings → Language.
 - **Local only.** No account, no server, no analytics. Notes live in the extension's local storage; screenshots and archived rounds are written to `~/.redline/` by a tiny Python helper that uses only the standard library.
 
 <p align="center">
-  <img src="docs/assets/side-panel.png" alt="Redline side panel: the current round with screenshot thumbnails, source locations, preview, history and Copy for AI" width="300">
+  <img src="docs/assets/en/side-panel.png" alt="Redline side panel: the current round with screenshot thumbnails, source locations, preview, history and Copy for AI" width="300">
 </p>
 
 ## Install
@@ -107,7 +109,7 @@ cd redline
 
 Redline turns itself on for local pages (`localhost`, `127.0.0.1`, `*.local`, `*.test`, `file://`). On any other site, click the toolbar icon to enable it for that tab.
 
-`./install.sh` is safe to re-run (do so after upgrading Python); `./install.sh --uninstall` unregisters the helper and keeps your saved files. Without the helper, Redline still works; the sheet just omits screenshot paths.
+`./install.sh` is safe to re-run. Do so after upgrading Python, and after upgrading from Redline 0.2 (the settings page reminds you); `./install.sh --uninstall` unregisters the helper and keeps your saved files. Without the helper, Redline still works; the sheet just omits screenshot paths.
 
 ## Shortcuts
 
@@ -141,7 +143,7 @@ Any web page works. Source locations are exact for React, Vue and Svelte develop
 No. Everything stays on your machine. The extension only reads the page you are annotating (and its source maps) and talks to the local helper over Chrome Native Messaging.
 
 **Is the interface available in English?**
-Not yet. The in-page UI and the sheet's section labels are in Simplified Chinese; the extension name and description are localized. Notes can be in any language.
+Yes. Redline follows your browser's language (which on macOS follows the system by default): Simplified Chinese on Chinese systems, English everywhere else. The copied sheet uses the same language. To override it, open Settings → Language. Notes themselves can be in any language.
 
 **Windows and Linux?**
 The extension runs in any Chromium browser. The screenshot helper's installer currently targets macOS only; on other systems Redline works without saved screenshots.

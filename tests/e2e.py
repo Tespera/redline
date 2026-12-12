@@ -1,4 +1,5 @@
-"""端到端测试：在 Chromium 里加载扩展，走完「⌥ 选元素 → 写批注 → 跨标签页 → 侧边栏整理 → 复制反馈单 → 历史轮次」。
+"""端到端测试：在 Chromium 里加载扩展，走完「⌥ 选元素 → 写批注 → 跨标签页 → 侧边栏整理 → 复制反馈单 → 历史轮次」，
+最后切到英文再验一遍界面、修改意见和历史列表。前面的断言按中文写，所以开头把语言固定为简体中文（不受本机系统语言影响）。
 
 前提：
 - React 示例页在 5199 端口、静态稿在 5198 端口已启动（见 README「测试」）；
@@ -51,7 +52,7 @@ def center(page, selector):
 
 
 def pop_src(page):
-    page.wait_for_function(f"() => {{ const t = {SR}.querySelector('.pop .src').textContent; return t && !t.startsWith('正在') }}", timeout=8000)
+    page.wait_for_function(f"() => {SR}.querySelector('.pop .src').dataset.state === 'done'", timeout=8000)
     return page.evaluate(f"{SR}.querySelector('.pop .src').textContent")
 
 
@@ -122,6 +123,8 @@ with sync_playwright() as p:
     host = sw.evaluate("checkHost()")
     check(host.get("ok") and host.get("root") == str(HOME), f"本地助手可用，落盘目录是测试目录：{host}")
     check(host.get("systemTz") == SYS_TZ, f"读到的是系统时区而不是继承来的 TZ：{host.get('systemTz')}")
+    check(host.get("outdated") is False, f"仓库里的本地助手版本够新，不提示更新：{host.get('version')}")
+    sw.evaluate("chrome.storage.local.set({ settings: { language: 'zh-CN' } })")
 
     # ── React 19 + Vite 开发页 ──
     print("React 19 开发页")
@@ -162,6 +165,9 @@ with sync_playwright() as p:
     check(len(shots) == 4 and all(Path(s).exists() for s in shots), f"4 张截图路径都有效：{shots[:1]}")
     rid = page.evaluate("window.__redline.round().id")
     check((HOME / "rounds" / f"{rid}.md").read_text() == sheet, f"反馈单存档到 rounds/{rid}.md")
+    meta = json.loads((HOME / "rounds" / f"{rid}.json").read_text())
+    check(meta.get("count") == 4 and meta.get("first") == "标题字号太大，改成 20px" and sorted(meta.get("shots")) == sorted(shots),
+          f"同时存下这一轮的摘要（条数、第一条、截图）：{ {k: meta.get(k) for k in ('count', 'first')} }")
     sheet_again, _ = export(page)
     check(shot_paths(sheet_again) == shots, "再复制一次路径不变，不重复保存")
     (OUT / "react-sheet.md").write_text(sheet)
@@ -460,6 +466,60 @@ with sync_playwright() as p:
     check(True, "设置里加的网站自动启用")
     opt.locator(".seg[data-key=theme] button[data-v=auto]").click()
     opt.locator(".seg[data-key=floatCorner] button[data-v=right]").click()
+
+    # ── 语言 ──
+    print("语言")
+    keys = opt.evaluate("(() => { const L = globalThis.__redlineLocales; return [Object.keys(L.en).sort(), Object.keys(L['zh-CN']).sort()] })()")
+    check(keys[0] == keys[1], f"中英文案的键一一对应：只在英文里 {sorted(set(keys[0]) - set(keys[1]))}，只在中文里 {sorted(set(keys[1]) - set(keys[0]))}")
+    res = opt.evaluate("['zh-CN', 'zh-TW', 'zh_HK', 'zh', 'en-US', 'ja', 'fr-FR'].map(l => __redlineI18n.resolve('auto', l))")
+    check(res == ["zh-CN"] * 4 + ["en"] * 3, f"跟随系统：中文（含繁体）用简体中文，其余用英文：{res}")
+    opt.locator(".seg[data-key=language] button[data-v=en]").click()
+    opt.wait_for_function("() => document.documentElement.lang === 'en' && document.querySelector('.seg[data-key=theme] button[data-v=auto]').textContent === 'System'")
+    check(opt.locator(".seg[data-key=shotDays] button[data-v='14']").text_content() == "14 days" and opt.title() == "Redline Settings",
+          "设置里选 English，设置页立即换成英文（含天数、标题）")
+    check(opt.locator("[data-key=preamble]").input_value().startswith("Please make the changes"), "没改过的「开头的话」跟着换成英文")
+    opt.screenshot(path=str(OUT / "options-en.png"), full_page=True)
+    page2.bring_to_front()
+    page2.wait_for_function(f"() => {SR}.querySelector('.panel .copy').textContent === 'Copy for AI'")
+    check(page2.evaluate(f"{SR}.querySelector('.modebar b').textContent") == "Annotation mode", "页面上的浮窗和批注模式提示条也换成英文")
+    _, src_en, item_en = annotate(page2, ".card h2", "Make this heading bolder")
+    check(page2.evaluate(f"{SR}.querySelector('.pop textarea').placeholder") == "What should change here?", "批注框的提示文字是英文")
+    sheet_en, _ = export(page2)
+    lines_en = sheet_en.splitlines()
+    check(re.match(r"^# UI feedback \(\d+ notes\)$", lines_en[0]) and lines_en[2].startswith("Please make the changes"), f"复制出去的修改意见是英文：{lines_en[0]}")
+    check("**Feedback**: Make this heading bolder" in sheet_en and "- Source: `index.html:" in sheet_en and "- Screenshot: /" in sheet_en,
+          "每处的字段标签都是英文")
+    check("**修改意见**" not in sheet_en and "源码" not in sheet_en, "英文修改意见里没有残留中文标签")
+    (OUT / "sheet-en.md").write_text(sheet_en)
+    rid_en = page2.evaluate("window.__redline.round().id")
+    hl = ctx.new_page()
+    hl.set_viewport_size({"width": 360, "height": 760})
+    hl.goto(PANEL)
+    hl.locator(".tab[data-tab=history]").click()
+    hl.wait_for_function("() => document.querySelectorAll('.round-row').length >= 1")
+    row_en = hl.evaluate("(() => { const r = document.querySelector('.round-row'); return [r.querySelector('.when').textContent, r.querySelector('.n').textContent, r.querySelector('.first').textContent] })()")
+    check(row_en[1].endswith(" notes") and "This round" in row_en[0] and row_en[2], f"历史列表能读出英文那一轮的条数和第一条：{row_en}")
+    hl.screenshot(path=str(OUT / "panel-history-en.png"))
+    # 早先没有摘要的记录：中英文两种格式都能认出条数和第一条
+    (HOME / "rounds" / "2001-01-01-000000.md").write_text("# UI feedback (2 notes)\n\n## Page: X\n\nhttp://a.test/\n\n### 1. h1\n\n**Feedback**: legacy en\n\n- Screenshot: /nowhere/a.webp\n")
+    (HOME / "rounds" / "2001-01-02-000000.md").write_text("# UI 修改意见（3 处）\n\n## 页面：X\n\nhttp://b.test/\n\n### 1. h1\n\n**修改意见**：旧的中文\n")
+    legacy = {r["id"]: r for r in sw.evaluate("hostTry('list_rounds', { limit: 60 }).then(r => r.rounds)")}
+    check(legacy["2001-01-01-000000"]["count"] == 2 and legacy["2001-01-01-000000"]["first"] == "legacy en"
+          and legacy["2001-01-02-000000"]["count"] == 3 and legacy["2001-01-02-000000"]["first"] == "旧的中文",
+          "没有摘要的旧记录按中文、英文格式都能认出")
+    err = sw.evaluate("hostCall('read_round', { id: 'nope' }).then(() => '', e => e.message)")
+    check(err == "Invalid ID", f"本地助手的错误按界面语言显示：{err}")
+    # 提示条样式：浅色 / 深色各截一张，供人工看效果
+    for scheme in ("light", "dark"):
+        hl.emulate_media(color_scheme=scheme)
+        hl.evaluate("toast('Copied 4 notes. Paste it into your AI agent.', { tone: 'ok', ms: 60000 })")
+        hl.wait_for_timeout(300)
+        hl.screenshot(path=str(OUT / f"toast-{scheme}.png"), clip={"x": 0, "y": 0, "width": 360, "height": 140})
+    hl.close()
+    opt.locator(".seg[data-key=language] button[data-v=auto]").click()
+    opt.wait_for_timeout(400)
+    want = opt.evaluate("__redlineI18n.resolve('auto', chrome.i18n.getUILanguage())")
+    check(opt.evaluate("document.documentElement.lang") == want, f"改回「跟随系统」后按浏览器界面语言显示：{want}")
 
     dark = ctx.new_page()
     dark.set_viewport_size({"width": 380, "height": 520})

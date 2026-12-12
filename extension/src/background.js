@@ -7,8 +7,23 @@
 //   host         本地助手（原生消息组件）的状态 { ok, reason, root, systemTz, ... }
 //   settings     用户设置，默认值见 sheet.js 的 DEFAULT_SETTINGS
 // 页面上的浮窗和侧边栏只是两个视图：读这里的数据，改动都发消息到这里，由这里串行写入。
-importScripts('sheet.js');
-const { build, roundId, groupByPage, withDefaults } = globalThis.__redlineSheet;
+importScripts('locales/en.js', 'locales/zh-CN.js', 'i18n.js', 'sheet.js');
+const { build, summary, roundId, groupByPage, withDefaults } = globalThis.__redlineSheet;
+const I18N = globalThis.__redlineI18n;
+const { t } = I18N;
+
+// 注入页面的脚本，与 manifest 的 content_scripts 保持一致。文案只给页面层：浏览器在同一页面里对扩展的同一个文件
+// 只注入一次（不分隔离层和页面层），两边都列上的话页面层会拿不到。
+const BRIDGE_FILES = ['src/bridge.js'];
+const CORE_FILES = ['src/locales/en.js', 'src/locales/zh-CN.js', 'src/i18n.js', 'src/sheet.js', 'src/core.js'];
+
+// 本地助手低于这个版本时提示更新：0.3.0 起保存每轮时会一并存下摘要，历史列表不再依赖修改意见的语言。
+const MIN_HOST = '0.3.0';
+const older = (a, b) => {
+  const pa = String(a || '0').split('.').map(Number), pb = b.split('.').map(Number);
+  for (let i = 0; i < 3; i++) if ((pa[i] || 0) !== pb[i]) return (pa[i] || 0) < pb[i];
+  return false;
+};
 
 // 测试会改 hostName 来模拟「本地助手没装」。
 const config = (globalThis.redline = { hostName: 'com.redline.host' });
@@ -54,6 +69,12 @@ async function getSettings() {
   const { settings } = await chrome.storage.local.get('settings');
   return withDefaults(settings);
 }
+// 后台发出的提示和生成的修改意见都按设置里的语言；工具栏图标的悬停说明也跟着换。
+function applyLang(settings) {
+  I18N.use(withDefaults(settings).language, chrome.i18n.getUILanguage());
+  chrome.action.setTitle({ title: t('actionTitle') }).catch(() => {});
+}
+const langReady = chrome.storage.local.get('settings').then(({ settings }) => applyLang(settings));
 // 时间按 macOS 系统时区（由本地助手读出）。不直接用浏览器的默认时区：浏览器可能继承了别的进程设置的 TZ 环境变量。
 async function timeZone() {
   const { host } = await chrome.storage.local.get('host');
@@ -80,12 +101,13 @@ async function syncSites() {
   const matches = sitePatterns(sites);
   if (!matches.length) return;
   await chrome.scripting.registerContentScripts([
-    { id: SITE_IDS[0], matches, js: ['src/bridge.js'], runAt: 'document_idle' },
-    { id: SITE_IDS[1], matches, js: ['src/sheet.js', 'src/core.js'], runAt: 'document_idle', world: 'MAIN' },
+    { id: SITE_IDS[0], matches, js: BRIDGE_FILES, runAt: 'document_idle' },
+    { id: SITE_IDS[1], matches, js: CORE_FILES, runAt: 'document_idle', world: 'MAIN' },
   ]);
 }
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area !== 'local' || !changes.settings) return;
+  applyLang(changes.settings.newValue);
   const a = withDefaults(changes.settings.oldValue).sites.join('\n');
   const b = withDefaults(changes.settings.newValue).sites.join('\n');
   if (a !== b) syncSites();
@@ -98,11 +120,16 @@ function hostCall(op, payload = {}) {
       const err = chrome.runtime.lastError;
       if (err) {
         const missing = /not found|forbidden/i.test(err.message);
-        const e = new Error(missing ? '未安装 Redline 本地助手' : err.message);
+        const e = new Error(missing ? t('host.missing') : err.message);
         e.missing = missing;
         return reject(e);
       }
-      if (!res?.ok) return reject(new Error(res?.error || '本地助手没有响应'));
+      if (!res?.ok) {
+        // 0.3.0 起本地助手的错误带代号，按当前语言显示；早先的版本只有中文说明，原样显示
+        const e = new Error(res?.code ? t('host.code.' + res.code, {}, res.error) : res?.error || t('host.noReply'));
+        e.code = res?.code;
+        return reject(e);
+      }
       resolve(res);
     });
   });
@@ -111,7 +138,7 @@ async function checkHost() {
   let host;
   try {
     const r = await hostCall('hello');
-    host = { ok: true, version: r.version, root: r.root, systemTz: r.system_tz || null, shotDays: r.shot_days, roundDays: r.round_days };
+    host = { ok: true, version: r.version, outdated: older(r.version, MIN_HOST), root: r.root, systemTz: r.system_tz || null, shotDays: r.shot_days, roundDays: r.round_days };
   } catch (e) {
     host = { ok: false, reason: e.missing ? 'missing' : 'error', message: e.message };
   }
@@ -139,8 +166,8 @@ async function ensureInjected(tabId) {
   const alive = await chrome.tabs.sendMessage(tabId, { type: 'redline:ping' }).catch(() => false);
   if (alive) return true;
   try {
-    await chrome.scripting.executeScript({ target: { tabId }, files: ['src/bridge.js'] });
-    await chrome.scripting.executeScript({ target: { tabId }, files: ['src/sheet.js', 'src/core.js'], world: 'MAIN' });
+    await chrome.scripting.executeScript({ target: { tabId }, files: BRIDGE_FILES });
+    await chrome.scripting.executeScript({ target: { tabId }, files: CORE_FILES, world: 'MAIN' });
     return true;
   } catch {
     return false; // chrome:// 等页面不允许注入
@@ -189,7 +216,7 @@ chrome.runtime.onInstalled.addListener(init);
 async function focusItem(id) {
   const round = await getRound();
   const it = round.items.find((x) => x.id === id);
-  if (!it) return { found: false, reason: '这一处已删除' };
+  if (!it) return { found: false, reason: t('itemDeleted') };
   const tabs = await chrome.tabs.query({});
   let tab = tabs.find((t) => t.id === it.page.tabId && t.url === it.page.url) || tabs.find((t) => t.url === it.page.url);
   if (!tab) tab = await chrome.tabs.create({ url: it.page.url, active: true });
@@ -202,7 +229,7 @@ async function focusItem(id) {
     if (res) return res;
     await sleep(150); // 新开的页面里批注层可能还没就绪
   }
-  return { found: false, reason: '页面没有响应' };
+  return { found: false, reason: t('pageNoResponse') };
 }
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 async function waitComplete(tabId) {
@@ -217,13 +244,15 @@ async function waitComplete(tabId) {
 async function exportRound() {
   return serial(async () => {
     const round = await getRound();
-    if (!round.items.length) throw new Error('这一轮还没有批注');
+    if (!round.items.length) throw new Error(t('roundEmpty'));
     const { host } = await chrome.storage.local.get('host');
-    const shotNote = host?.ok ? null : '未安装 Redline 本地助手，装好后可附带截图';
-    const text = build(round.items, { shotNote, settings: await getSettings(), timeZone: await timeZone() });
+    const settings = await getSettings();
+    applyLang(settings);
+    const shotNote = host?.ok ? null : t('shotNoteMissing');
+    const text = build(round.items, { shotNote, settings, timeZone: await timeZone() });
     let path = null;
     if (host?.ok) {
-      try { path = (await hostTry('save_round', { id: round.id, markdown: text })).path; } catch {}
+      try { path = (await hostTry('save_round', { id: round.id, markdown: text, meta: summary(round.items) })).path; } catch {}
     }
     for (const it of round.items) it.exported = true;
     round.updatedAt = round.exportedAt = Date.now(); // 导出本身不算「导出后又改过」
@@ -333,7 +362,7 @@ const handlers = {
       return await hostTry('clear_rounds', { keep: [round?.id] });
     } catch (e) {
       // 0.2.0 的本地助手没有这个操作，提示更新而不是抛出看不懂的「未知操作」
-      if (/未知操作/.test(e.message)) throw new Error('本地助手需要更新：在 Redline 的安装目录重新运行 ./install.sh');
+      if (e.code === 'unknown_op' || /未知操作/.test(e.message)) throw new Error(t('host.outdated'));
       throw e;
     }
   },
@@ -361,7 +390,8 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
   }
   const handler = handlers[msg?.type];
   if (!handler) return false;
-  Promise.resolve()
+  // 后台被唤醒后的第一条消息可能早于语言读出，先等它，提示才是对的语言
+  langReady
     .then(() => handler(msg, sender))
     .then(
       (result) => reply({ ok: true, result }),

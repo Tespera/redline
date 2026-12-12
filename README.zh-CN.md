@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/assets/banner.png" alt="Redline：在网页上点选元素、写修改意见，一键复制带源码位置、组件层级、样式和截图的修改意见给 AI" width="100%">
+  <img src="docs/assets/zh-CN/banner.png" alt="Redline：在网页上点选元素、写修改意见，一键复制带源码位置、组件层级、样式和截图的修改意见给 AI" width="100%">
 </p>
 
 <h1 align="center">Redline</h1>
@@ -12,7 +12,7 @@
 <p align="center">
   <a href="LICENSE"><img alt="MIT License" src="https://img.shields.io/badge/license-MIT-e8402a"></a>
   <img alt="Chrome Manifest V3" src="https://img.shields.io/badge/Chrome-Manifest%20V3-4285F4?logo=googlechrome&logoColor=white">
-  <img alt="Version 0.2.0" src="https://img.shields.io/badge/version-0.2.0-222">
+  <img alt="Version 0.3.0" src="https://img.shields.io/badge/version-0.3.0-222">
   <img alt="React, Vue, Svelte, HTML" src="https://img.shields.io/badge/works%20with-React%20·%20Vue%20·%20Svelte%20·%20HTML-222">
 </p>
 
@@ -22,7 +22,7 @@
 
 ---
 
-**Redline 是一个免费开源的 Chrome 浏览器扩展，用来给 AI 写出来的网页界面提修改意见。** 不用再截图配一句「按钮小一点」让 AI 去猜是哪个按钮：按住 <kbd>⌥</kbd> 点一下元素、写一句意见，Redline 把每一处整理成一条 Markdown，带上**源码位置（如 `src/Pricing.jsx:22:25`）**、**组件层级**、**当前样式**和**局部截图**，整轮一起复制到剪贴板。粘贴给 AI，它第一次就能改到对的文件、对的行。
+**Redline 是一个免费开源的 Chrome 浏览器扩展，用来给 AI 写出来的网页界面提修改意见。** 不用再截图配一句「按钮小一点」让 AI 去猜是哪个按钮：按住 <kbd>⌥</kbd> 点一下元素、写一句意见，Redline 把每一处整理成一条 Markdown，带上**源码位置（如 `src/Recipe.jsx:47:42`）**、**组件层级**、**当前样式**和**局部截图**，整轮一起复制到剪贴板。粘贴给 AI，它第一次就能改到对的文件、对的行。
 
 名字取自设计行业的「redlines」：设计师交给工程师、用红笔标满尺寸和修改意见的设计稿。图标是朱砂底上一笔画成的圈，收笔后落一点，源文件和生成脚本在 `design/`。
 
@@ -35,40 +35,41 @@
 3. **复制给 AI**：点浮窗里的「复制给 AI」，这一轮所有页面、所有标签页的意见合成一份，粘贴给 Claude Code、Codex、Cursor 或任何对话框即可。
 
 <p align="center">
-  <img src="docs/assets/annotate.png" alt="Redline 在 React 定价页上的效果：编号标记、选中按钮上的批注框，以及列出每处意见和源码位置的浮窗" width="100%">
+  <img src="docs/assets/zh-CN/annotate.png" alt="Redline 在 React 菜谱页上的效果：编号标记、选中按钮上的批注框，以及列出每处意见和源码位置的浮窗" width="100%">
 </p>
 
-AI 拿到的内容（上图这一轮的真实输出，节选前两处，截图路径已缩短）：
+AI 拿到的内容（上图这一轮的真实输出，节选前两处，省去时间和视口两行，截图路径已缩短）：
 
 ```markdown
 # UI 修改意见（4 处）
 
 请按下面逐条修改。每处附有元素在代码里的位置和截图（红框是选中的元素），改完告诉我每处改了哪个文件。
 
-## 页面：Lumen — Pricing
+## 页面：柠檬乳酪松饼 — Pantry
 
 http://localhost:5173/
 
-### 1. Pricing「Analytics your whole tea…」
+### 1. RecipeHeader「柠檬乳酪松饼」
 
-**修改意见**：Headline is too loud. Drop to 44px and keep it on two lines.
+**修改意见**：标题太重了，字号降到 40px
 
-- 源码：`src/Pricing.jsx:37:9`（React）
-- 组件层级：Pricing
-- 元素：`div#root > header > h1.headline`
-- 尺寸：760×117，位于页面 (340, 158)
-- 当前样式：字体 54px/58.32px 800 · 文字色 rgb(20, 22, 26) · 外边距 16px 340px 10px 340px
-- 截图：/Users/you/.redline/shots/2026-12-12/004857-mxj80c3zzy7b.webp
+- 源码：`src/Recipe.jsx:48:7`（React）
+- 组件层级：RecipePage › RecipeHeader
+- 元素：`div#root > main.recipe > section.body > div.head > h1.headline`
+- 尺寸：372×55，位于页面 (672, 152)
+- 当前样式：字体 52px/55.12px 800 · 文字色 rgb(29, 27, 24) · 外边距 14px 0px 12px 0px
+- 截图：/Users/you/.redline/shots/2026-12-12/163220-mxk5pj75410f.webp
 
-### 2. PlanCard「Most popular」
+### 2. RecipeHeader「编辑精选」
 
-**修改意见**：Yellow badge fights the blue CTA. Use a subtle outline badge instead.
+**修改意见**：黄色徽标和绿色按钮抢眼，改成浅色描边样式
 
-- 源码：`src/Pricing.jsx:22:25`（React）
-- 组件层级：Pricing › PlanCard
-- 元素：`div#root > section.plans > article.plan.pro:nth-of-type(2) > span.badge`
-- 当前样式：字体 12px/18.6px 700 · 文字色 rgb(20, 22, 26) · 背景 rgb(255, 207, 51) · 圆角 999px
-- 截图：/Users/you/.redline/shots/2026-12-12/004857-mxj80cb9dhfz.webp
+- 源码：`src/Recipe.jsx:47:42`（React）
+- 组件层级：RecipePage › RecipeHeader
+- 元素：`main.recipe > section.body > div.head > div.crumb:nth-of-type(1) > span.badge`
+- 尺寸：68×25，位于页面 (749, 114)
+- 当前样式：字体 12px/18.6px 700 · 文字色 rgb(29, 27, 24) · 背景 rgb(255, 210, 63) · 内边距 3px 10px 3px 10px · 圆角 999px
+- 截图：/Users/you/.redline/shots/2026-12-12/163220-mxk5pjeuc1op.webp
 ```
 
 所有数据只在本机：没有账号、没有服务器、不做统计。一轮批注存在扩展的本地存储里，截图和历史轮次由只用 Python 标准库的本地助手写进 `~/.redline/`。
@@ -84,7 +85,7 @@ cd redline
 
 1. 地址栏打开 `chrome://extensions`，右上角打开「开发者模式」。
 2. 点「加载已解压的扩展程序」，选本仓库的 `extension/` 目录。
-3. 在仓库根目录运行 `./install.sh`，安装本地助手（截图和历史轮次要靠它存到 `~/.redline/`）。可重复运行；`./install.sh --uninstall` 取消注册。
+3. 在仓库根目录运行 `./install.sh`，安装本地助手（截图和历史轮次要靠它存到 `~/.redline/`）。可重复运行；`./install.sh --uninstall` 取消注册。从 0.2 升级上来要重新运行一次（设置页会提示）。
 4. 要在本地 `file://` 打开的 HTML 稿上用：在扩展详情里打开「允许访问文件网址」。
 
 改了扩展代码后，在 `chrome://extensions` 里点扩展卡片上的刷新按钮，再刷新页面。升级了 Python 后重新运行一次 `./install.sh`（本地助手记的是安装时的 Python 路径）。
@@ -113,6 +114,10 @@ cd redline
 
 侧边栏比浮窗多的：
 
+<p align="center">
+  <img src="docs/assets/zh-CN/side-panel.png" alt="Redline 侧边栏：本轮各处意见带截图缩略图和源码位置，底部有预览和复制给 AI" width="300">
+</p>
+
 | 功能 | 说明 |
 |---|---|
 | 缩略图 | 每处带局部截图缩略图 |
@@ -123,11 +128,20 @@ cd redline
 
 ## 设置
 
-设置在侧边栏里（齿轮进入，「‹ 返回」回到批注列表）；浏览器扩展菜单里的「选项」打开的也是同一份。没装本地助手时最上面提示安装步骤；下面分六类：面板与外观（默认面板、浮窗位置、浅色 / 深色）、快捷键（双击 ⌥ 进入批注模式的开关，全部快捷键直接列出）、自动启用的网站（本地页面始终启用，另可加网站）、修改意见格式（开头的话、每处附带哪些信息；实际效果用批注列表底部的「预览」看）、截图与存储（保存位置、WebP / PNG、截图留白、截图和修改意见各保留多久）、关于。
+设置在侧边栏里（齿轮进入，「‹ 返回」回到批注列表）；浏览器扩展菜单里的「选项」打开的也是同一份。没装本地助手（或版本太旧）时最上面提示安装步骤；下面分六类：面板与外观（默认面板、浮窗位置、浅色 / 深色、语言）、快捷键（双击 ⌥ 进入批注模式的开关，全部快捷键直接列出）、自动启用的网站（本地页面始终启用，另可加网站）、修改意见格式（开头的话、每处附带哪些信息；实际效果用批注列表底部的「预览」看）、截图与存储（保存位置、WebP / PNG、截图留白、截图和修改意见各保留多久）、关于。
+
+## 界面语言
+
+支持简体中文和英文。默认「跟随系统」：浏览器界面语言是中文（含繁体、港澳台）时显示简体中文，其他语言一律显示英文；浏览器界面语言在 macOS 上默认跟随系统，在浏览器里单独改过时以浏览器为准。也可以在设置的「语言」里固定为某一种。
+
+- 页面上的批注层、侧边栏、设置、提示，以及复制给 AI 的修改意见，都用同一个语言；切换后立即生效，不用刷新页面。
+- 「开头的话」没改过时跟着语言换；自己改过的原样保留。
+- 安装脚本 `install.sh` 的输出也按系统首选语言显示中文或英文。
+- 加一种语言：在 `extension/src/locales/` 里照 `en.js` 写一份文案，在 `i18n.js` 的 `SUPPORTED` 和各处脚本清单里加上它（e2e 会检查各语言的文案键是否一致）。
 
 ## 修改意见的格式
 
-每处的小标题只用来指认「是哪个元素」（组件名或标签 + 一小段文字），修改意见单独一行、以「**修改意见**：」开头，多行意见用引用块。不把意见直接当标题：意见可能很长、分多行，做标题会被截断或拆散，AI 也容易把标题当成章节名，而不是要执行的要求。
+每处的小标题只用来指认「是哪个元素」（组件名或标签 + 一小段文字），修改意见单独一行、以「**修改意见**：」（英文为「**Feedback**:」）开头，多行意见用引用块。不把意见直接当标题：意见可能很长、分多行，做标题会被截断或拆散，AI 也容易把标题当成章节名，而不是要执行的要求。
 
 时间按 macOS 系统设置里的时区（由本地助手读取），不按浏览器进程的 TZ 环境变量：从设置了别的 TZ 的进程（如 Claude 会话）里启动的浏览器会继承那个时区。不提供手动设置时区。
 
@@ -139,6 +153,7 @@ cd redline
 ~/.redline/
 ├── shots/2026-12-11/143012-<编号>.webp  截图，拍下即存，默认保留 7 天（格式可改 PNG）
 ├── rounds/2026-12-11-143012.md          每轮修改意见（按这一轮开始的时间命名），每次复制都更新，默认保留 90 天
+├── rounds/2026-12-11-143012.json        这一轮的摘要（条数、第一条、页面、截图），历史列表和清理截图读它，与修改意见的语言无关
 ├── host/                                本地助手本体（install.sh 复制过来，不要手改）
 └── config.json                          保留期，设置页里改，也可手改：{"shot_days": 7, "round_days": 90}
 ```
@@ -178,6 +193,7 @@ if (import.meta.env.DEV) {
 | `extension/src/panel.*` | 侧边栏 |
 | `extension/src/settings.js` | 侧边栏里的设置视图（标记在 `panel.html`，样式在 `panel.css`） |
 | `extension/src/sheet.js` | 修改意见的生成、编号规则和设置默认值，后台、页面、侧边栏、设置页共用这一份 |
+| `extension/src/i18n.js`、`locales/` | 界面语言：按设置和浏览器界面语言选语言、取文案、填静态界面；每种语言一份文案文件。只注入页面层，不给隔离层（浏览器在同一页面里对扩展的同一个文件只注入一次） |
 | `host/redline-host.py` | 本地助手：写截图和修改意见、列出和读取历史轮次、清空历史、按保留期清理。只用 Python 标准库 |
 | `install.sh` | 安装本地助手并在已装的 Chrome、Chromium、ego lite、Edge、Brave 里注册 |
 
@@ -193,7 +209,7 @@ python3 tests/e2e.py /tmp/redline-e2e                     # 在 Chromium 里加�
 REDLINE_BROWSER="/Applications/ego lite.app/Contents/MacOS/ego lite" python3 tests/e2e.py /tmp/redline-e2e-ego   # 在 ego lite 里跑
 ```
 
-测试用临时的浏览器配置和临时的落盘目录（`REDLINE_HOME`），不碰 `~/.redline` 里的真实数据。覆盖：源码定位（React 19、组件库内部元素、静态稿）、⌥↑ 换层级、截图即存、复制与存档、刷新后找回标记、跨标签页汇总与跳转、侧边栏（缩略图、改措辞、拖动排序及跨页面拦截、预览、复制、历史、开始新一轮）、删除未复制的一处时清掉截图、保留期清理、清空历史、没装本地助手时的降级、从浮窗打开侧边栏。
+测试用临时的浏览器配置和临时的落盘目录（`REDLINE_HOME`），不碰 `~/.redline` 里的真实数据。覆盖：源码定位（React 19、组件库内部元素、静态稿）、⌥↑ 换层级、截图即存、复制与存档、刷新后找回标记、跨标签页汇总与跳转、侧边栏（缩略图、改措辞、拖动排序及跨页面拦截、预览、复制、历史、开始新一轮）、删除未复制的一处时清掉截图、保留期清理、清空历史、没装本地助手时的降级、从浮窗打开侧边栏、切换到英文（界面、修改意见、历史列表、本地助手报错）、中英文案键一致、旧记录的兼容。
 
 ## 外观
 
@@ -213,6 +229,9 @@ REDLINE_BROWSER="/Applications/ego lite.app/Contents/MacOS/ego lite" python3 tes
 
 **会把代码或截图传到网上吗？**
 不会。扩展只读取你正在批注的页面（和它的源码映射），通过 Chrome 原生消息与本机的本地助手通信。
+
+**有英文界面吗？**
+有。默认跟随浏览器界面语言（macOS 上即系统语言）：中文环境显示简体中文，其他显示英文，复制给 AI 的修改意见也用同一个语言。可在设置的「语言」里手动切换。
 
 **Windows 和 Linux 能用吗？**
 扩展本身在任何 Chromium 系浏览器里都能用；本地助手的安装脚本目前只支持 macOS，其他系统上照常批注和复制，只是不保存截图。

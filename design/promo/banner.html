@@ -2,12 +2,13 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<!-- 宣传图（README 头图 / GitHub 社交预览图），1280×640。截图来自 capture.py 的真实运行结果，由 render.py 渲染成 PNG。 -->
+<!-- 宣传图（README 头图 / GitHub 社交预览图），1280×640。截图和右下角的修改意见摘录都来自 capture.py 的真实运行结果，
+     由 render.py 按语言打开（banner.html?lang=en|zh-CN）、填入摘录后渲染成 PNG。 -->
 <style>
   * { box-sizing: border-box; margin: 0; }
   html, body { width: 1280px; height: 640px; overflow: hidden; }
   body {
-    position: relative; font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", sans-serif; color: #f5f2ee;
+    position: relative; font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "PingFang SC", "Segoe UI", sans-serif; color: #f5f2ee;
     background:
       radial-gradient(640px 420px at 0% 0%, rgba(232,64,42,.22), transparent 70%),
       radial-gradient(520px 420px at 100% 100%, rgba(232,64,42,.12), transparent 70%),
@@ -45,37 +46,73 @@
   .sheet {
     position: absolute; left: 60px; top: 372px; width: 452px; padding: 14px 16px 16px; border-radius: 10px;
     background: #faf8f5; color: #2a2826; box-shadow: 0 0 0 1px rgba(0,0,0,.06), 0 24px 60px rgba(0,0,0,.5);
-    font: 11.5px/1.6 ui-monospace, "SF Mono", Menlo, monospace;
+    font: 11.5px/1.6 ui-monospace, "SF Mono", Menlo, "PingFang SC", monospace;
   }
   .sheet .tag { display: inline-flex; align-items: center; gap: 6px; margin-bottom: 8px; padding: 2px 9px; border-radius: 999px; background: #e8402a; color: #fff; font: 600 11px/18px -apple-system, sans-serif; }
   .sheet .h { color: #1c1b1a; font-weight: 700; }
   .sheet .k { color: #c8341f; }
   .sheet .dim { color: #8a8580; }
+  .sheet pre { white-space: pre-wrap; word-break: break-word; font: inherit; }
+  /* 中文标题字距不收那么紧，行高也放松一点 */
+  :lang(zh-CN) h1 { letter-spacing: -.01em; line-height: 1.15; }
+  :lang(zh-CN) h1 em { margin-left: 4px; }
 </style>
 </head>
 <body>
   <div class="copy">
     <div class="brand"><img src="../icon.svg" alt="">Redline</div>
-    <h1>Point at the UI.<br>AI edits the <em>right line.</em></h1>
-    <p class="lede">A Chrome extension for AI-assisted front-end work. Click any element, write a note, and copy <b>one feedback sheet</b> with source <b>file:line</b>, component tree, styles and screenshots.</p>
+    <h1 data-t="h1"></h1>
+    <p class="lede" data-t="lede"></p>
   </div>
 
   <div class="window">
     <div class="bar"><i></i><i></i><i></i><span class="url">localhost:5173</span></div>
-    <img src=".shots/popover.png" alt="">
+    <img alt="">
   </div>
 
-  <div class="chips"><span>Claude Code · Codex · Cursor</span><span>React · Vue · Svelte · HTML</span><span>100% local, no account</span></div>
+  <div class="chips"><span>Claude Code · Codex · Cursor</span><span>React · Vue · Svelte · HTML</span><span data-t="local"></span></div>
 
   <div class="sheet">
-    <div class="tag">⧉ Copied for AI · 4 notes</div>
-<pre><span class="h">### 2. PlanCard「Most popular」</span>
-<span class="k">**修改意见**</span>：Yellow badge fights the blue CTA.
-Use a subtle outline badge instead.
-- 源码：<span class="k">`src/Pricing.jsx:22:25`</span>（React）
-- 组件层级：Pricing › PlanCard
-- 当前样式：12px 700 · 背景 #ffcf33 · 圆角 999px
-- 截图：<span class="dim">~/.redline/shots/…/004857-02.webp</span></pre>
+    <div class="tag" data-t="tag"></div>
+    <pre></pre>
   </div>
+
+<script>
+  const T = {
+    en: {
+      h1: 'Point at the UI.<br>AI edits the <em>right line.</em>',
+      lede: 'A Chrome extension for AI-assisted front-end work. Click any element, write a note, and copy <b>one feedback sheet</b> with source <b>file:line</b>, component tree, styles and screenshots.',
+      local: '100% local, no account',
+      tag: (n) => `⧉ Copied for AI · ${n} notes`,
+    },
+    'zh-CN': {
+      h1: '指着界面说，<br>AI 改对<em>那一行。</em>',
+      lede: '给 AI 写前端时用的 Chrome 扩展。点选任意元素、写一句修改意见，一键复制<b>整份修改意见</b>，附带源码<b>文件:行号</b>、组件层级、样式和截图。',
+      local: '完全本地运行，无需账号',
+      tag: (n) => `⧉ 已复制给 AI · ${n} 处`,
+    },
+  };
+  const lang = new URLSearchParams(location.search).get('lang') || 'en';
+  const t = T[lang] || T.en;
+  document.documentElement.lang = lang;
+  document.querySelector('[data-t=h1]').innerHTML = t.h1;
+  document.querySelector('[data-t=lede]').innerHTML = t.lede;
+  document.querySelector('[data-t=local]').textContent = t.local;
+  document.querySelector('.window img').src = `.shots/${lang}/popover.png`;
+
+  // render.py 调用：填入真实修改意见里的一处摘录并上色（标题、字段标签、源码位置、截图路径）
+  const esc = (x) => x.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]);
+  window.fill = ({ count, excerpt }) => {
+    document.querySelector('[data-t=tag]').textContent = t.tag(count);
+    document.querySelector('.sheet pre').innerHTML = excerpt.split('\n').map((line) => {
+      line = esc(line);
+      if (line.startsWith('### ')) return `<span class="h">${line}</span>`;
+      return line
+        .replace(/^(\*\*[^*]+\*\*)/, '<span class="k">$1</span>')
+        .replace(/(`[^`]+`)/, '<span class="k">$1</span>')
+        .replace(/(~\/\.redline\/\S+)$/, '<span class="dim">$1</span>');
+    }).join('\n');
+  };
+</script>
 </body>
 </html>
