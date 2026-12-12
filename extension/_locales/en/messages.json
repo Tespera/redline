@@ -1,6 +1,6 @@
 {
   "name": { "message": "Redline" },
   "short_name": { "message": "Redline" },
-  "description": { "message": "Hold ⌥ to pick any element on a web design, leave a note on each spot, and copy one feedback sheet with source locations and screenshots for your AI agent." },
+  "description": { "message": "Hold ⌥, click any element on a web page, leave a note, and copy one feedback sheet with source lines and screenshots for your AI." },
   "action_title": { "message": "Redline: on automatically for local pages; click to enable on other sites" }
 }

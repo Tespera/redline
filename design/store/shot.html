@@ -1,0 +1,62 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<!-- Chrome 应用商店截图，1280×800。由 render.py 按 ?lang=en|zh-CN&n=1|2|3 打开后截图；用的都是 docs/assets 里 capture.py 的真实截图。 -->
+<style>
+  * { box-sizing: border-box; margin: 0; }
+  html, body { width: 1280px; height: 800px; overflow: hidden; }
+  body {
+    position: relative; font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "PingFang SC", "Segoe UI", sans-serif; color: #f5f2ee;
+    background:
+      radial-gradient(700px 460px at 0% 0%, rgba(232,64,42,.22), transparent 70%),
+      radial-gradient(600px 460px at 100% 100%, rgba(232,64,42,.12), transparent 70%),
+      #121110;
+  }
+  .head { position: absolute; left: 0; right: 0; top: 46px; text-align: center; }
+  h1 { font-size: 40px; line-height: 1.1; letter-spacing: -.03em; font-weight: 800; }
+  p { margin-top: 12px; font-size: 18px; color: rgba(245,242,238,.66); }
+  .frame { position: absolute; border-radius: 14px; overflow: hidden; box-shadow: 0 0 0 1px rgba(255,255,255,.08), 0 30px 80px rgba(0,0,0,.55); }
+  .frame img { display: block; width: 100%; }
+  .hero { position: absolute; left: 0; top: 80px; width: 1280px; }
+  .s3 .frame.panel { left: 150px; top: 176px; width: 270px; height: 590px; }
+  .s3 .frame.panel img { height: 100%; object-fit: cover; object-position: top; }
+  .s3 .sheet { position: absolute; left: 470px; top: 176px; width: 660px; height: 590px; border-radius: 14px; background: #faf8f5; color: #2a2826; padding: 26px 30px; box-shadow: 0 30px 80px rgba(0,0,0,.55); font: 13.5px/1.62 ui-monospace, "SF Mono", Menlo, monospace; white-space: pre-wrap; overflow: hidden; }
+  .s3 .sheet b { color: #b8321f; font-weight: 700; }
+  .s3 .sheet b.fb { color: #2a2826; }
+  .s2 .frame { left: 165px; top: 176px; width: 950px; }
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script>
+// render.py 把 README 里的真实修改意见示例传进来
+window.fillSheet = (md) => {
+  const esc = (t) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+  document.getElementById('sheet').innerHTML = esc(md).split('\n').map((l) =>
+    /^#/.test(l) ? `<b>${l}</b>` : /^\*\*/.test(l) ? `<b class="fb">${l.replace(/\*\*/g, '')}</b>` : l).join('\n');
+};
+const q = new URLSearchParams(location.search);
+const lang = q.get('lang') === 'zh-CN' ? 'zh-CN' : 'en';
+const n = q.get('n') || '1';
+const A = `../../docs/assets/${lang}/`;
+const T = {
+  en: {
+    2: ['Point at the UI. Leave a note.', 'Hold ⌥ and click any element on your local page. Redline finds its source file and line.'],
+    3: ['One feedback sheet for your AI agent', 'Notes, source locations, component chain, styles and screenshots, copied in one click.'],
+  },
+  'zh-CN': {
+    2: ['指哪改哪，逐处写修改意见', '在本地页面上按住 ⌥ 点选任意元素，Redline 自动找到它在代码里的文件和行号。'],
+    3: ['一份完整的修改意见，直接交给 AI', '修改意见、源码位置、组件层级、当前样式和截图，一键复制。'],
+  },
+}[lang];
+let body = '';
+if (n === '1') body = `<img class="hero" src="${A}banner.png">`;
+else body = `<div class="head"><h1>${T[n][0]}</h1><p>${T[n][1]}</p></div>`;
+if (n === '2') body += `<div class="frame"><img src="${A}annotate.png"></div>`;
+if (n === '3') body += `<div class="frame panel"><img src="${A}side-panel.png"></div><div class="sheet" id="sheet"></div>`;
+document.body.className = 's' + n;
+document.getElementById('root').innerHTML = body;
+</script>
+</body>
+</html>

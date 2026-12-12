@@ -43,7 +43,10 @@ if [[ -z "$PY" ]]; then say "没有找到 python3，请先安装 Python 3.9 或�
 PY="$("$PY" -c 'import sys, os; print(os.path.realpath(sys.executable))')"
 "$PY" -c 'import sys; sys.exit(0 if sys.version_info >= (3, 9) else 1)' || { say "需要 Python 3.9 或更高版本：$PY" "Python 3.9 or later is required: $PY" >&2; exit 1; }
 
-# 扩展 ID 由 manifest.json 里固定的 key 算出，换目录、换浏览器都不变。
+# 两个来源的 Redline 都要能连上本地助手：
+# - 从 GitHub 下载、以「加载已解压的扩展」装的：ID 由 manifest.json 里固定的 key 算出，换目录、换浏览器都不变；
+# - 从 Chrome 应用商店装的：ID 由商店分配，固定为下面这个。
+STORE_ID="jhckmdhngcnndhnppleeeopfidepjgge"
 EXT_ID="$("$PY" - "$REPO/extension/manifest.json" <<'EOF'
 import base64, hashlib, json, sys
 key = json.load(open(sys.argv[1]))["key"]
@@ -71,7 +74,7 @@ for entry in "${BROWSERS[@]}"; do
   "description": "Redline local helper: saves screenshots and feedback to ~/.redline/",
   "path": "$HOST_DIR/redline-host",
   "type": "stdio",
-  "allowed_origins": ["chrome-extension://$EXT_ID/"]
+  "allowed_origins": ["chrome-extension://$EXT_ID/", "chrome-extension://$STORE_ID/"]
 }
 EOF
   say "已注册：$label" "Registered: $label"
