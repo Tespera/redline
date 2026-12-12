@@ -1,6 +1,6 @@
 """Chrome 应用商店素材：把 shot.html 按语言渲染成 1280×800 截图（商店要求 1280×800 或 640×400，最多 5 张）。
 先跑 design/promo 的 capture.py + render.py 生成 docs/assets，本脚本只做排版。
-产物在 design/store/out/<语言>/（不进仓库，上传商店后台用）。
+产物在 design/store/out/（不进仓库，上传商店后台用）：<语言>/1-3.png 截图、tile-440x280.png 小型宣传图块。
 """
 import re
 from pathlib import Path
@@ -37,4 +37,12 @@ with sync_playwright() as p:
             Image.open(path).convert("RGB").save(path)  # 商店不收带透明通道的图
             pg.close()
             print(path, Image.open(path).size)
+    # 小型宣传图块只能有一张（不分语言），用英文
+    pg = b.new_page(viewport={"width": 440, "height": 280})
+    pg.goto((HERE / "tile.html").as_uri())
+    pg.wait_for_load_state("networkidle")
+    tile = HERE / "out" / "tile-440x280.png"
+    pg.screenshot(path=str(tile))
+    Image.open(tile).convert("RGB").save(tile)
+    print(tile, Image.open(tile).size)
     b.close()
